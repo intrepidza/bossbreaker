@@ -4,6 +4,10 @@ import { Rig, limb, V, rnd, lerp, clamp } from './rig.js';
 import { Stains } from './blood.js';
 import { wind, swayTree } from './wind.js';
 import { makeSkull, detailFace, makeTree, detailKnight, makeRibcage, makeBoneLitter, makeAxe } from './detail.js';
+import { ground, cuts, cuttable } from './ground.js';
+import { FLOOR, SCALE, detailFloor } from './floor.js';
+import { EARS, makeEars } from './ears.js';
+import { PILLAR, stoneMats, dressStone } from './pillar.js';
 
 const std = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: .8, ...o });
 function add(parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s) {
@@ -80,7 +84,7 @@ function makeCape(scene, rig, mat) { // verlet cloth pinned to the shoulders
         for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i; if (j) link(k - W, k, rest, j === 1); if (i && j) link(k - 1, k, .07 + j * .006); }
         for (const [o, x, y, z, r] of cols) { c.set(x, y, z).applyMatrix4(o.matrixWorld); for (let k = W; k < P.length; k++) { n.subVectors(P[k], c); const l = n.length(); if (l < r) P[k].copy(c).addScaledVector(n, r / (l || 1)); } }
         if (this.press) { inv.copy(rig.chest.matrixWorld).invert(); for (let k = W; k < P.length; k++) { c.copy(P[k]).applyMatrix4(inv); if (c.z > UNDER) continue; for (const [x0, y0, x1, y1, r] of this.press) { const ex = x1 - x0, ey = y1 - y0, u = clamp(((c.x - x0) * ex + (c.y - y0) * ey) / (ex * ex + ey * ey)); if (Math.hypot(c.x - x0 - ex * u, c.y - y0 - ey * u) < r) { c.z = UNDER; P[k].copy(c.applyMatrix4(rig.chest.matrixWorld)); break; } } } }
-        for (let k = W; k < P.length; k++) if (P[k].y < .03) P[k].y = .03;
+        for (let k = W; k < P.length; k++) { const v = P[k]; if (v.y < .03) { const f = .03 + ground.at(v.x, v.z); if (v.y < f) v.y = f; } }
       }
     },
     draw() { if (!P.length) return; P.forEach((v, i) => pos.setXYZ(i, v.x, v.y, v.z)); pos.needsUpdate = true; g.computeVertexNormals(); }
@@ -144,11 +148,12 @@ export function makeGnoll(scene) {
   const snout = add(H, cyl(.095, .155, .36, 9), muzzle, 0, .05, .4, Math.PI / 2 + .12, 0, 0, [1, 1, .8]); add(H, sph(.062), std(0x0d0909, { roughness: .3 }), 0, .07, .58, 0, 0, 0, [1.1, .8, .8]);
   const ear = [], eyes = [];
   for (const s of [1, -1]) {
-    const e1 = add(H, new T.ConeGeometry(.095, .3, 6), hide, s * .19, .33, -.02, -.25, 0, -s * .45, [1, 1, .5]); const e2 = add(H, new T.ConeGeometry(.055, .2, 6), gum, s * .19, .32, .015, -.2, 0, -s * .45, [1, 1, .4]); e1.userData.noCut = true; if (s < 0) ear.push(e1, e2);
+    if (EARS === 'old') { const e1 = add(H, new T.ConeGeometry(.095, .3, 6), hide, s * .19, .33, -.02, -.25, 0, -s * .45, [1, 1, .5]); const e2 = add(H, new T.ConeGeometry(.055, .2, 6), gum, s * .19, .32, .015, -.2, 0, -s * .45, [1, 1, .4]); e1.userData.noCut = true; if (s < 0) ear.push(e1, e2); }
     for (let i = 0; i < 4; i++) add(H, new T.ConeGeometry(.018, i ? .065 : .13, 5), bone, s * (.07 + i * .012), -.035 + i * .004, .54 - i * .07, Math.PI);
   }
   const eyeMat = new T.MeshBasicMaterial({ color: 0xffb347 }); for (const s of [1, -1]) { const e = add(H, sph(.034), eyeMat, s * .1, .155, .275); e.castShadow = false; eyes.push(e); }
-  detailFace(H, rig.jaw, { hide, muzzle, gum, bone, eyes });
+  detailFace(H, rig.jaw, { hide, muzzle, gum, bone, eyes, rings: EARS === 'old' });
+  const fine = EARS === 'old' ? null : makeEars(H, fur, { hide, gold: std(0xa8843c, { metalness: .85, roughness: .38 }) }); if (fine) mats.push(...fine.mats);
   const raw = std(0x6e0f0d, { roughness: .3 }), socket = add(H, sph(.04), std(0x1a0304, { roughness: .4 }), .1, .155, .268); socket.visible = false;
   // torn-open flank, hidden until it is badly hurt
   const ribs = new T.Group(); ribs.position.set(.4, .02, .2); ribs.rotation.y = 1.05; rig.chest.add(ribs); ribs.visible = false; add(ribs, sph(.2), raw, 0, 0, 0, 0, 0, 0, [1.05, 1.25, .42]); add(ribs, sph(.13), std(0x250405, { roughness: .35 }), 0, 0, .05, 0, 0, 0, [1.1, 1.3, .36]);
@@ -180,7 +185,7 @@ export function makeGnoll(scene) {
   mats.push(hide, skin); for (const m of new Set(mats)) { m.emissive = new T.Color(0xff3010); m.emissiveIntensity = 0; }
   const o3 = (p, x, y, z) => { const o = new T.Object3D(); o.position.set(x, y, z); p.add(o); return o; };
   const L = rig.side[0], R = rig.side[1];
-  return { rig, eyeMat, claws, fingers, toes, skins: [hide, muzzle, skin], injury: { ear, eye: eyes[0], socket, ribs, claws: broken }, stains: new Stains([rig.root]), tail, furMats: [...new Set(mats)],
+  return { rig, eyeMat, claws, fingers, toes, skins: [hide, muzzle, skin], ears: fine?.ears, injury: { ear, lop: fine?.ears[1], eye: eyes[0], socket, ribs, claws: broken }, stains: new Stains([rig.root]), tail, furMats: [...new Set(mats)],
     palm: [o3(L.hand, 0, .02, 0), o3(R.hand, 0, .02, 0)], tips: [o3(L.hand, 0, .46, .12), o3(R.hand, 0, .46, .12)], mouth: o3(H, 0, 0, .5), eyes: o3(H, 0, .16, .3), skull: o3(H, 0, .05, 0),
     // [objA, offset, objB, offset, radius]
     caps: [[rig.hips, V(0, 0, 0), rig.chest, V(0, .3, 0), .5], [H, V(0, .08, 0), H, V(0, .03, .45), .26], ...[L, R].flatMap(f => [[f.ua, V(), f.fa, V(), .19], [f.fa, V(), f.hand, V(), .16], [f.th, V(), f.sh, V(), .22], [f.sh, V(), f.mt, V(), .14]])] };
@@ -212,7 +217,7 @@ export function makeArena(scene) {
         #include <colorspace_fragment>
       }` })); scene.add(sky);
   // painted flagstones
-  const c = document.createElement('canvas'); c.width = c.height = 2048; const x = c.getContext('2d'), S = 2048 / 48, C = 1024;
+  const c = document.createElement('canvas'); c.width = c.height = 2048 * SCALE; const x = c.getContext('2d'), S = 2048 / 48, C = 1024; x.scale(SCALE, SCALE);
   x.fillStyle = '#7b7165'; x.fillRect(0, 0, 2048, 2048);
   for (let i = 0; i < 9000; i++) { const v = R(70, 150) | 0; x.fillStyle = `rgba(${v},${v * .92 | 0},${v * .8 | 0},.13)`; x.beginPath(); x.ellipse(R(2048), R(2048), R(2, 26), R(2, 14), R(3), 0, 7); x.fill(); }
   const tiles = [];
@@ -220,6 +225,7 @@ export function makeArena(scene) {
     for (let i = 0; i < n; i++) { if (ring > 5 && R() < (ring - 5) * .2) continue; const a0 = o + i / n * 6.2832 + (ring ? .035 / r0 : 0), a1 = o + (i + 1) / n * 6.2832 - (ring ? .035 / r0 : 0), v = R(112, 146) | 0; tiles.push({ ring, a0, a1, r0, r1 });
       x.beginPath(); x.arc(C, C, r1 * S, a0, a1); x.arc(C, C, r0 * S, a1, a0, true); x.closePath(); x.fillStyle = `rgba(${v},${v * .94 | 0},${v * .85 | 0},.85)`; x.fill(); x.strokeStyle = 'rgba(40,33,27,.6)'; x.lineWidth = 3; x.stroke();
       if (R() < .5) { let px = C + Math.cos(lerp(a0, a1, R())) * r0 * S, py = C + Math.sin(lerp(a0, a1, R())) * r0 * S; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += R(-26, 26); py += R(-26, 26); x.lineTo(px, py); } x.strokeStyle = 'rgba(40,33,27,.4)'; x.lineWidth = 1.6; x.stroke(); } } }
+  const extra = FLOOR === 'new' ? detailFloor(x, tiles, S, C) : {}; // floor.js; 'old' there brings back the plain floor
   for (let i = 0; i < 22; i++) { const a = R(6.28), r = R(2, 15) * S, g = x.createRadialGradient(C + Math.cos(a) * r, C + Math.sin(a) * r, 0, C + Math.cos(a) * r, C + Math.sin(a) * r, R(20, 70)); g.addColorStop(0, 'rgba(70,20,14,.38)'); g.addColorStop(1, 'rgba(70,20,14,0)'); x.fillStyle = g; x.fillRect(0, 0, 2048, 2048); }
   // swap a spread of flagstones for fire vents, clear of both starting spots
   [2, 3, 4, 4, 5, 5, 6, 6].forEach((ring, i) => {
@@ -227,11 +233,12 @@ export function makeArena(scene) {
     const q = tiles.filter(t => t.ring === ring && !VENTS.includes(t) && [[0, -8], [0, 5]].every(([X, Z]) => { const m = (t.a0 + t.a1) / 2, r = (t.r0 + t.r1) / 2; return Math.hypot(Math.cos(m) * r - X, Math.sin(m) * r - Z) > 2.2; })).sort((a, b) => d(a) - d(b))[0]; if (!q) return; VENTS.push(q);
     const g = x.createRadialGradient(C + Math.cos((q.a0 + q.a1) / 2) * (q.r0 + .9) * S, C + Math.sin((q.a0 + q.a1) / 2) * (q.r0 + .9) * S, 20, C + Math.cos((q.a0 + q.a1) / 2) * (q.r0 + .9) * S, C + Math.sin((q.a0 + q.a1) / 2) * (q.r0 + .9) * S, 105); g.addColorStop(0, 'rgba(18,13,10,.9)'); g.addColorStop(1, 'rgba(18,13,10,0)'); x.fillStyle = g; x.fillRect(0, 0, 2048, 2048); // scorched surround
   });
+  ground.vents = VENTS; VENTS.forEach((q, i) => { cuts.grates.value[i].set(q.r0, q.r1, (q.a0 + q.a1) / 2, (q.a1 - q.a0) / 2); });
   const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
-  const disc = new T.Mesh(new T.CircleGeometry(24, 64), new T.MeshStandardMaterial({ map: tex, roughness: .95 })); disc.rotation.x = -Math.PI / 2; disc.receiveShadow = true; scene.add(disc);
+  const disc = new T.Mesh(new T.CircleGeometry(24, 64), cuttable(new T.MeshStandardMaterial({ map: tex, roughness: .95, ...(extra.normalMap && { normalMap: extra.normalMap }) }), extra.grain)); disc.rotation.x = -Math.PI / 2; disc.receiveShadow = true; scene.add(disc);
   const og = new T.PlaneGeometry(260, 260, 60, 60); og.rotateX(-Math.PI / 2); const op = og.attributes.position;
   for (let i = 0; i < op.count; i++) { const r = Math.hypot(op.getX(i), op.getZ(i)); op.setY(i, -.03 + clamp((r - 24) / 30) * (Math.sin(op.getX(i) * .13) * Math.cos(op.getZ(i) * .11) * 3 + 2.2)); } og.computeVertexNormals();
-  const plain = new T.Mesh(og, std(0x7b7165)); plain.receiveShadow = true; scene.add(plain);
+  const plain = new T.Mesh(og, cuttable(std(0x7b7165))); plain.receiveShadow = true; scene.add(plain);
   // standing stones, each with iron spikes facing the ring
   const PR = RAD + 1, ROWS = 5, COLS = 4, SP = ROWS * COLS, LEN = 1.55, spikes = new T.InstancedMesh(new T.ConeGeometry(.125, LEN, 8), std(0xffffff, { metalness: .55, roughness: .5 }), 17 * SP), straps = new T.InstancedMesh(box(1, 1, 1), std(0x3a2d27, { metalness: .5, roughness: .6 }), 34), iron = new T.Color(0x57483f), gore = new T.Color(0x4a0705), o = new T.Object3D(), dir = V(); spikes.castShadow = straps.castShadow = spikes.receiveShadow = true; spikes.frustumCulled = straps.frustumCulled = false; scene.add(spikes, straps);
   const spike = (i, a, w, h) => {
@@ -243,8 +250,8 @@ export function makeArena(scene) {
   const stone = std(0x75706a, { flatShading: true, roughness: 1 }), N = 17;
   for (let i = 0; i < N; i++) { const a = i / N * 6.2832 + R(-.06, .06), h = R() < .3 ? R(1.7, 2.3) : R(3.6, 6.2), pw = R(1.3, 2), g = new T.BoxGeometry(pw, h, R(.7, 1.1), 2, 4, 2), p = g.attributes.position, m = new Map();
     for (let k = 0; k < p.count; k++) { const key = [p.getX(k), p.getY(k), p.getZ(k)].map(v => v.toFixed(2)).join(); if (!m.has(key)) { const t = 1 - (p.getY(k) / h + .5) * .3; m.set(key, [p.getX(k) * t + R(-.1, .1), p.getY(k) + R(-.14, .14), p.getZ(k) * t + R(-.09, .09)]); } p.setXYZ(k, ...m.get(key)); } g.computeVertexNormals();
-    spike(i, a, pw, h); add(scene, g, stone, Math.cos(a) * PR, h / 2 - .25, Math.sin(a) * PR, R(-.07, .07), -a + Math.PI / 2, R(-.09, .09));
-    if (R() < .7) for (let k = 0; k < 3; k++) add(scene, new T.DodecahedronGeometry(R(.15, .45), 0), stone, Math.cos(a + R(-.12, .12)) * (RAD + R(.8, 1.6)), .1, Math.sin(a + R(-.12, .12)) * (RAD + R(.8, 1.6)), R(3), R(3)); }
+    spike(i, a, pw, h); add(scene, PILLAR === 'old' ? g : dressStone(g, i, [.8, Math.min(h - .3, 3.1) + .25]), PILLAR === 'old' ? stone : stoneMats().stone, Math.cos(a) * PR, h / 2 - .25, Math.sin(a) * PR, R(-.07, .07), -a + Math.PI / 2, R(-.09, .09));
+    if (R() < .7) for (let k = 0; k < 3; k++) add(scene, new T.DodecahedronGeometry(R(.15, .45), 0), PILLAR === 'old' ? stone : stoneMats().rock, Math.cos(a + R(-.12, .12)) * (RAD + R(.8, 1.6)), .1, Math.sin(a + R(-.12, .12)) * (RAD + R(.8, 1.6)), R(3), R(3)); }
   // giant ribcages, bone piles
   const bone = std(0xcfc4a8, { roughness: .8 });
   [[.7, 24, 1.5], [2.9, 26, 1.95], [4.9, 23.5, 1.25]].forEach(([a, r, s], i) => { const m = makeRibcage(R, s, i < 2); m.position.set(Math.cos(a) * r, -.12, Math.sin(a) * r); m.rotation.set(0, -a + Math.PI / 2 + (i - 1) * .16, .03); scene.add(m); });
@@ -258,5 +265,5 @@ export function makeArena(scene) {
   const hemi = new T.HemisphereLight(0xdcdad6, 0x7a6a58, 2.05); scene.add(hemi);
   const sun = new T.DirectionalLight(0xffdfb5, 3.1); sun.position.set(-20, 17, 27); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const s = sun.shadow.camera; s.left = s.bottom = -19; s.right = s.top = 19; s.near = 5; s.far = 80; sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; scene.add(sun);
   const rim = new T.DirectionalLight(0xaebfd6, .9); rim.position.set(15, 12, -22); scene.add(rim);
-  return { sky: skyU, hemi, sun, rim };
+  return { sky: skyU, hemi, sun, rim, floors: [disc.material, plain.material, ...(PILLAR === 'old' ? [stone] : [stoneMats().stone, stoneMats().rock])], fog: scene.fog };
 }

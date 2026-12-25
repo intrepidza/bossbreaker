@@ -35,7 +35,7 @@ export function makeSkull(seed = 0, fine = 1) { // fine: rounder, for close-ups
 }
 
 // ---------- Skarn's face; H is the neck group (snout along +Z), J the jaw ----------
-export function detailFace(H, J, { hide, muzzle, gum, bone, eyes }) {
+export function detailFace(H, J, { hide, muzzle, gum, bone, eyes, rings }) {
   const M = (color, roughness = .7, o = {}) => new T.MeshStandardMaterial({ color, roughness, ...o }), dark = M(0x0b0707, .35), lip = M(0x1d1210, .4), tongue = M(0x9c3b3f, .3), ridge = M(0x2a1b13, .9), wire = M(0x17100c, .6), gold = M(0xb08a3a, .35, { metalness: .8 }), g = new T.Group(), j = new T.Group();
   for (const s of [1, -1]) {
     // heavy knotted brow over a sunken socket
@@ -54,7 +54,7 @@ export function detailFace(H, J, { hide, muzzle, gum, bone, eyes }) {
   }
   rod(g, V(0, .055, .645), V(0, .0, .61), .005, .004, dark, 4); rod(g, V(0, .16, .27), V(0, .098, .56), .028, .018, muzzle, 6); // split nose, bridge
   put(j, sph(.045), tongue, 0, .012, .1, 0, 0, 0, [1, .42, 1.7]); put(j, sph(.04), tongue, .004, .016, .19, .1, 0, 0, [1, .38, 1.7]); put(j, sph(.032), tongue, .012, .008, .28, .35, 0, -.1, [1, .36, 1.5]); rod(j, V(0, .031, .06), V(.012, .021, .3), .004, .003, gum, 4); put(j, sph(.05), muzzle, 0, -.055, .3, 0, 0, 0, [1.1, .6, .9]);
-  put(g, new T.TorusGeometry(.032, .006, 6, 14), gold, .262, .37, .0, .2, .9, 0); put(g, new T.TorusGeometry(.024, .005, 6, 12), gold, .235, .31, .01, .2, .9, 0); // rings through the good ear
+  if (rings !== false) put(g, new T.TorusGeometry(.032, .006, 6, 14), gold, .262, .37, .0, .2, .9, 0); if (rings !== false) put(g, new T.TorusGeometry(.024, .005, 6, 12), gold, .235, .31, .01, .2, .9, 0); // rings through the good ear
   H.add(bake(g)); J.add(bake(j));
   for (const e of eyes) { const p = new T.Mesh(sph(.017, 8, 6), new T.MeshBasicMaterial({ color: 0x090403 })); p.position.set(0, 0, .024); p.scale.set(.34, 1, .72); e.add(p); } // slit pupils hide with the eye when it is lost
 }

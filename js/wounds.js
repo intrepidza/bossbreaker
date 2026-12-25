@@ -51,7 +51,7 @@ export class Wounds {
   // lasting injuries at 80 / 60 / 40 / 20 % health; they never undo, even if a bite heals it
   update() {
     const B = this.b, J = B.injury, f = B.hp / B.hpMax, want = f <= .2 ? 4 : f <= .4 ? 3 : f <= .6 ? 2 : f <= .8 ? 1 : 0; if (this.stage >= want) return; this.stage++; const fx = B.g.fx, at = V();
-    if (this.stage === 1) { J.ear.forEach(m => { m.scale.y *= .42; m.position.y -= .075; }); J.ear[0].getWorldPosition(at); }
+    if (this.stage === 1 && J.lop) { J.lop.whole.visible = false; J.lop.torn.visible = true; J.lop.e.getWorldPosition(at); } else if (this.stage === 1) { J.ear.forEach(m => { m.scale.y *= .42; m.position.y -= .075; }); J.ear[0].getWorldPosition(at); }
     if (this.stage === 2) { J.eye.visible = false; J.socket.visible = true; J.eye.getWorldPosition(at); const f = V(Math.sin(B.rig.yaw), 0, Math.cos(B.rig.yaw)); const N = B.rig.neck, c0 = V(.05, .13, .06); this.cut([N, c0, N, c0, .2], at.clone().addScaledVector(f, .1), V(.25, 1, 0), .34, .1); }
     if (this.stage === 3) { J.ribs.visible = true; J.ribs.getWorldPosition(at); this.shear(at, at, .36 * B.rig.S); }
     if (this.stage === 4) { J.claws.forEach(m => m.visible = false); B.palm[0].getWorldPosition(at); }
@@ -59,7 +59,7 @@ export class Wounds {
   }
   reset() {
     this.list.forEach(w => this.drop(w)); this.list = []; const J = this.b.injury;
-    if (this.stage >= 1) J.ear.forEach(m => { m.scale.y /= .42; m.position.y += .075; }); J.eye.visible = true; J.socket.visible = J.ribs.visible = false; J.claws.forEach(m => m.visible = true); this.stage = 0;
+    if (J.lop) { J.lop.whole.visible = true; J.lop.torn.visible = false; } if (this.stage >= 1) J.ear.forEach(m => { m.scale.y /= .42; m.position.y += .075; }); J.eye.visible = true; J.socket.visible = J.ribs.visible = false; J.claws.forEach(m => m.visible = true); this.stage = 0;
     for (const { m, pos, tip } of this.furs) { const g = m.geometry; g.attributes.position.array.set(pos); g.attributes.tip.array.set(tip); g.attributes.position.needsUpdate = g.attributes.tip.needsUpdate = true; }
   }
 }

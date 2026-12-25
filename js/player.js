@@ -123,7 +123,7 @@ export class Player {
   get free() { return this.state === 'move' || (this.clip && this.t >= this.clip.cancel && this.state !== 'die'); }
   get invulnerable() { return this.inv > 0 || (this.state === 'roll' && this.t > IFR[0] && this.t < IFR[1]) || this.state === 'die' || this.state === 'riposte' || CAUGHT.has(this.state); }
   act(name, fade = .09) {
-    const c = CLIPS[name]; this.rig.fade(fade); this.clip = c; this.state = name; this.t = 0; this.hitDone = false; this.swung = false; this.charge = 0; this.charged = false; this.press = 0; this.tap = false; this.lungeT = 0; this.cutPups = new Set(); this.aimLow = 0; this.healed = false; this.showFlask(false);
+    const c = CLIPS[name]; this.rig.fade(fade); this.rig.afloat = CAUGHT.has(name); this.clip = c; this.state = name; this.t = 0; this.hitDone = false; this.swung = false; this.charge = 0; this.charged = false; this.press = 0; this.tap = false; this.lungeT = 0; this.cutPups = new Set(); this.aimLow = 0; this.healed = false; this.showFlask(false);
     if (c.sta) { this.st = Math.max(0, this.st - c.sta); this.stDelay = .55; }
   }
   endAct() { if (this.airborne) { this.act('jump', .12); this.t = .4; return; } this.rig.fade(.12); this.state = 'move'; this.clip = null; this.showFlask(false); }
@@ -376,7 +376,8 @@ export class Player {
     this.hilt.getWorldPosition(hp1); this.tip.getWorldPosition(hp2); if (on) this.trail.push(hp1, hp2);
     const by = this.state === 'dash' && this.pastYaw != null; if (this.t < (by ? .09 : c.hit[0]) || this.t > c.hit[1]) return; // from close in he is past Skarn almost at once
     const dmg = c.dmg * (this.charged && this.state === 'heavy' ? 1.6 : 1) * (this.weapon === 'axe' ? AXE_DMG : 1);
-    this.g.pack.strike(hp1, hp2, this.cutPups, V(Math.sin(this.rig.yaw), 0, Math.cos(this.rig.yaw)), dmg, this.state === 'cyclone' ? .8 : .42); if (this.hitDone) return;
+    // hits are judged as if both stood on level ground, however deep in a crater either is
+    this.g.pack.strike(hp1, hp2, this.cutPups, V(Math.sin(this.rig.yaw), 0, Math.cos(this.rig.yaw)), dmg, this.state === 'cyclone' ? .8 : .42, this.rig.sink); if (this.hitDone) return; { const lift = this.rig.sink - this.g.boss.rig.sink; hp1.y += lift; hp2.y += lift; }
     const B = this.g.boss; if (!B.alive) return;
     const past = by ? .5 : this.state === 'dash' ? (B.rig.S - 1) * .7 : 0; // enraged he stands taller and wider than the low stab expects // sliding by: the blade is held out to his side
     for (const [o1, v1, o2, v2, r] of B.caps) {
@@ -416,7 +417,7 @@ export class Player {
     if (o.grab) { this.g.stop(.09); this.g.shake(.5); sfx.guardBreak(); this.seize(); return 'grab'; }
     if (this.airborne && !o.small && !o.wave) o = { ...o, kind: 'heavy' }; // swatted out of the air
     this.blow.set(this.pos.x - o.x, 0, this.pos.z - o.z).normalize().multiplyScalar(o.kind === 'heavy' ? 6.5 : 3.6); // which way a killing blow would throw him
-    const g = this.g, to = Math.atan2(o.x - this.pos.x, o.z - this.pos.z), ang = Math.abs(wrap(to - this.rig.yaw)), back = tv.set(-Math.sin(to), 0, -Math.cos(to)), at = pt.set(this.pos.x + Math.sin(to) * .55, 1.25, this.pos.z + Math.cos(to) * .55);
+    const g = this.g, to = Math.atan2(o.x - this.pos.x, o.z - this.pos.z), ang = Math.abs(wrap(to - this.rig.yaw)), back = tv.set(-Math.sin(to), 0, -Math.cos(to)), at = pt.set(this.pos.x + Math.sin(to) * .55, 1.25 - this.rig.sink, this.pos.z + Math.cos(to) * .55);
     if (this.blocking && ang < 1.35 && !o.un && !o.wave) {
       if (this.guardT < .2 && !o.noParry) { // deflect
         g.fx.sparks(at, 46, [1, .85, .5], 10); sfx.parry(); g.stop(.13); g.shake(.4); this.rig.flinch(-1.5, 0, 0); this.push.addScaledVector(back, 1.2); this.guardT = .05; this.inv = .08; this.chain = .7; g.note('Deflected'); return 'parry';

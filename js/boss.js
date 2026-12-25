@@ -1,5 +1,6 @@
 import { V, I, NC, pose, makeClip, sample, rootSpeed, clamp, lerp, damp, smooth, wrap, turn, segDist, rnd } from './rig.js';
 import { makeGnoll, PILLARS } from './models.js';
+import { moveEars } from './ears.js';
 import { Trail } from './fx.js';
 import { sfx } from './audio.js';
 import { Wounds } from './wounds.js';
@@ -312,7 +313,7 @@ export class Boss {
       if (H.part !== 'head' && this.t - H.t[0] > -.05 && !this.hit.has('s' + i)) { this.hit.add('s' + i); sfx.claw(); for (const s of [0, 1]) if (H.part !== (s ? 'L' : 'R')) this.trails[s].a = []; }
       for (const s of H.part === 'head' ? [2] : H.part === 'both' ? [0, 1] : H.part === 'L' ? [0] : [1]) {
         if (s === 2) { this.skull.getWorldPosition(v1); this.mouth.getWorldPosition(v2); } else { this.palm[s].getWorldPosition(v1); this.tips[s].getWorldPosition(v2); this.trails[s].push(v1, v2); }
-        if (!on || this.hit.has(i)) continue;
+        if (!on || this.hit.has(i)) continue; v1.y += this.rig.sink; v2.y += this.rig.sink; // judged as if both stood on level ground
         const low = P.state === 'roll' ? .5 : 1.25; pa.set(P.pos.x, P.pos.y + .3, P.pos.z); pb.set(P.pos.x, P.pos.y + low, P.pos.z);
         if (segDist(v1, v2, pa, pb, pt) < .36 + (s === 2 ? .42 : .3) * this.rig.S) { const r = P.take({ x: this.pos.x, z: this.pos.z, dmg: H.dmg, kind: H.kind, un: H.un, grab: H.grab }); if (r === 'miss') continue; this.hit.add(i); if (r === 'hit' && H.heal) { this.feed = this.hpMax * H.heal; this.gore(); sfx.drink(); this.g.note('Skarn feeds on you'); } if (r === 'grab') { this.throwYaw = null; this.act('throw', .1); return; } if (r === 'parry') { this.rig.flinch(-5, 0, rnd(-3, 3)); this.addPosture((H.post || 12) * 1.35); } }
       }
@@ -340,7 +341,7 @@ export class Boss {
   }
   // restless hands: single finger jerks, now and then a ripple across all four. Damped right down mid-attack so wind-ups stay readable.
   twitch(dt) {
-    if (dt <= 0) return; const tm = this.g.time, s = this.state, live = this.alive ? 1 : clamp(1.6 - this.t * .4), busy = s === 'stalk' || s === 'laugh' ? 1 : ['daze', 'stagger', 'die'].includes(s) ? 1.25 : .22, amp = live * busy * (this.phase === 3 ? 1.35 : 1);
+    if (dt <= 0) return; if (this.ears) moveEars(this.ears, dt, !this.alive ? .8 : ['stalk', 'laugh', 'taunt'].includes(this.state) ? (this.phase === 3 ? .3 : 0) : 1, this.g.time); const tm = this.g.time, s = this.state, live = this.alive ? 1 : clamp(1.6 - this.t * .4), busy = s === 'stalk' || s === 'laugh' ? 1 : ['daze', 'stagger', 'die'].includes(s) ? 1.25 : .22, amp = live * busy * (this.phase === 3 ? 1.35 : 1);
     this.ripple = (this.ripple ?? 1) - dt; if (this.ripple < 0) { this.ripple = rnd(1.4, 3.6); const i = Math.random() * 2 | 0; for (const f of this.fingers) if (f.i === i) f.t = .03 + (i ? f.k : 3 - f.k) * .075; }
     for (const f of this.fingers) { f.t -= dt; if (f.t < 0) { f.t = rnd(.5, 2.6); f.v += rnd(9, 19) * (Math.random() < .75 ? 1 : -.6) * amp; } f.v += (-240 * f.a - 15 * f.v) * dt; f.a = clamp(f.a + f.v * dt, -.55, 1.1);
       const hot = this.gl[f.i], idle = Math.sin(tm * 1.7 + f.k * .8 + f.i * 2) * .1 * live; f.g.rotation.x = f.x + f.a + idle - hot * .3; f.g.rotation.z = f.z * (1 + hot * .9 + Math.sin(tm * 1.1 + f.i) * .15) + f.a * .12; }

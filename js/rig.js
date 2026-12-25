@@ -1,6 +1,7 @@
 // Procedural character rig: keyframed pose channels + IK limbs + world-planted feet + flinch springs.
 // Character space: +Z forward, +Y up, LEFT is +X, RIGHT is -X. Positive pitch leans forward.
 import * as T from 'three';
+import { ground } from './ground.js';
 
 export const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -121,7 +122,7 @@ export class Rig {
     this.yaw = 0; this.phase = 0; this.gaitW = 0; this.gaiting = false;
     this.fl = { p: 0, y: 0, r: 0, vp: 0, vy: 0, vr: 0 };
     this.onStep = null; this.cur = new Float32Array(NC); this.snap = new Float32Array(NC); this.blend = 1; this.blendT = .1;
-    this.chestM = new T.Matrix4(); this.S = 1; // overall size; feet are planted in world space, so gait distances scale with it
+    this.sink = 0; this.afloat = false; this.chestM = new T.Matrix4(); this.S = 1; // overall size; feet are planted in world space, so gait distances scale with it
   }
   // freeze current pose and cross-fade out of it
   fade(time = .1) {
@@ -129,7 +130,7 @@ export class Rig {
     const k = Math.round(this.snap[I.tp] / (Math.PI * 2)); this.snap[I.tp] -= k * Math.PI * 2;
   }
   flinch(p, y, r) { this.fl.vp += p; this.fl.vy += y; this.fl.vr += r; }
-  resetFeet() { for (const f of this.side) { this.home(f, f.pos); f.step = -1; f.yaw = this.yaw; f.y = 0; f.off.set(0, 0, 0); } }
+  resetFeet() { for (const f of this.side) { this.home(f, f.pos); f.step = -1; f.yaw = this.yaw; f.y = 0; f.off.set(0, 0, 0); } this.sink = -ground.at(this.root.position.x, this.root.position.z); }
   home(f, out) {
     const [x, z] = this.D.stance, c = Math.cos(this.yaw), s = Math.sin(this.yaw), lx = f.s * x * this.S, lz = f.s * z * this.S;
     return out.set(this.root.position.x + lx * c + lz * s, 0, this.root.position.z - lx * s + lz * c);
@@ -179,7 +180,8 @@ export class Rig {
     const F = this.fl, K = D.flK || 190, C = D.flC || 15;
     for (const k of ['p', 'y', 'r']) { F['v' + k] += (-K * F[k] - C * F['v' + k]) * h; F[k] = clamp(F[k] + F['v' + k] * h, -.9, .9); }
     this.root.rotation.y = this.yaw; this.root.scale.setScalar(this.S);
-    this.tumble.rotation.set(p[I.tp], 0, p[I.tr]); this.tumble.position.y = D.pivot + p[I.ty];
+    this.tumble.rotation.set(p[I.tp], 0, p[I.tr]); this.sink = damp(this.sink, this.afloat ? 0 : -ground.at(this.root.position.x, this.root.position.z), 13, h); // the whole body rides down into a crater
+    this.tumble.position.y = D.pivot + p[I.ty] - this.sink / this.S;
     this.hips.position.set(p[I.hx], D.hipH + p[I.hy], p[I.hz]);
     this.hips.quaternion.setFromEuler(_e.set(p[I.hp] + F.p * .35, p[I.hw] + F.y * .3, p[I.hr] + F.r * .35));
     this.chest.quaternion.setFromEuler(_e.set(p[I.cp] + F.p * .8, p[I.cw] + F.y * .8, p[I.cr] + F.r * .8));
@@ -203,10 +205,10 @@ export class Rig {
     const fw = clamp(p[I.fw]);
     for (const f of this.side) {
       const o = f.s > 0 ? I.flx : I.frx;
-      a1.copy(f.pos); a1.y = f.y; this.body.worldToLocal(a1);
+      a1.copy(f.pos); a1.y = f.y + ground.at(f.pos.x, f.pos.z); this.body.worldToLocal(a1); // each foot finds its own footing
       if (fw > 0) {
         a2.set(p[o], p[o + 1], p[o + 2]); a1.lerp(a2, fw);
-        if (fw > .5) { a3.copy(a1); this.body.localToWorld(a3); f.pos.set(a3.x, 0, a3.z); f.y = Math.max(0, a3.y); f.yaw = this.yaw; f.step = -1; }
+        if (fw > .5) { a3.copy(a1); this.body.localToWorld(a3); f.pos.set(a3.x, 0, a3.z); f.y = Math.max(0, a3.y + this.sink); f.yaw = this.yaw; f.step = -1; }
       }
       const fy = wrap(f.yaw - this.yaw) * (1 - fw);
       a0.set(f.s * D.hipW, -.05, 0).applyMatrix4(this.hips.matrix);

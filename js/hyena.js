@@ -5,6 +5,7 @@ import { fur, PILLARS, RAD } from './models.js';
 import { Stains } from './blood.js';
 import { detailHyena } from './detail.js';
 import { sfx } from './audio.js';
+import { ground } from './ground.js';
 
 export const PUP_HP = 55; // each attack takes off its own damage
 const TELL = .62, LEAP = .42, BITE = 7, BLEED = 4; // wind-up; airtime; bite damage; bleed seconds
@@ -50,7 +51,7 @@ class Hyena {
         if (o < .16 && this.t >= .16) { this.eyes(c); fx.p(c.x, c.y, c.z, 0, 0, 0, { l: .34, s: .75, s1: .1, c: [1, .62, .15], a: .95 }); sfx.glint(false); }
         if (this.t >= TELL) { this.dir.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); this.leapV = clamp(D + .5, 2, 4.4) / LEAP; this.go('leap'); sfx.yip(1.1); fx.dust(this.pos.x, this.pos.z, 4, 1.5, .25); } break; }
       case 'leap': { const u = clamp(this.t / LEAP); this.vel.copy(this.dir).multiplyScalar(this.leapV * (1 - u * .3)); this.pos.y = Math.sin(u * Math.PI) * .62; k = 0; q.tuck = 1; q.pitch = lerp(-.45, .35, u); q.head = -.1; q.jaw = u < .75 ? 1.1 : .1;
-        if (!this.bit && u > .15) { this.mouth.getWorldPosition(a); b.set(P.pos.x, P.pos.y + .3, P.pos.z); c.set(P.pos.x, P.pos.y + (P.state === 'roll' ? .5 : 1.4), P.pos.z); if (segDist(a, a, b, c) < .52) {
+        if (!this.bit && u > .15) { this.mouth.getWorldPosition(a); a.y += this.sink; b.set(P.pos.x, P.pos.y + .3, P.pos.z); c.set(P.pos.x, P.pos.y + (P.state === 'roll' ? .5 : 1.4), P.pos.z); if (segDist(a, a, b, c) < .52) {
           const r = P.take({ x: this.pos.x, z: this.pos.z, dmg: BITE, kind: 'light', small: true, bleed: BLEED }); if (r !== 'miss') { this.bit = true; sfx.snap(); if (r === 'parry') { this.vel.copy(this.dir).multiplyScalar(-6); this.hurt(PUP_HP / 2, this.dir.clone().negate()); return; } if (r === 'block') { this.vel.copy(this.dir).multiplyScalar(-4); this.go('recover'); this.t = -.35; break; } } } }
         if (u >= 1) { this.pos.y = 0; this.go('recover'); } break; }
       case 'recover': sp = 0; k = 5; face = to; rate = this.t > .35 ? 7 : 0; q.y = -.06 * (1 - clamp(this.t)); q.head = .3; if (this.t > .8) this.go('hunt'); break;
@@ -65,19 +66,19 @@ class Hyena {
   eyes(out) { return this.head.localToWorld(out.set(0, .04, .14)); }
   pose(h, q) {
     const p = this.p, v = Math.hypot(this.vel.x, this.vel.z), run = clamp((v - 2) / 4), stride = lerp(.75, 1.9, run), walk = !['dead', 'tell', 'hurt', 'leap'].includes(this.state) && v > .3; for (const n in q) p[n] = damp(p[n], q[n], n === 'roll' && this.state === 'dead' ? 9 : 16, h); if (walk) this.phase += v * h / stride; const ph = this.phase * 6.283, m = walk ? 1 : 0;
-    this.root.rotation.y = this.yaw; this.body.position.y = .5 + p.y + Math.cos(ph * (run > .5 ? 1 : 2)) * lerp(.012, .06, run) * m; this.body.rotation.set(p.pitch + Math.sin(ph) * .13 * run * m, 0, p.roll); this.head.rotation.set(p.head - p.pitch * .7 - Math.sin(ph) * .1 * run * m, 0, 0); this.jaw.rotation.x = p.jaw; this.tail.rotation.set(-2 - run * .6, 0, Math.sin(this.g.time * 6 + this.i) * .35);
+    this.root.rotation.y = this.yaw; this.sink = damp(this.sink || 0, -ground.at(this.pos.x, this.pos.z), 14, h); const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); this.body.position.y = .5 - this.sink + p.y + Math.cos(ph * (run > .5 ? 1 : 2)) * lerp(.012, .06, run) * m; this.body.rotation.set(p.pitch + Math.sin(ph) * .13 * run * m, 0, p.roll); this.head.rotation.set(p.head - p.pitch * .7 - Math.sin(ph) * .1 * run * m, 0, 0); this.jaw.rotation.x = p.jaw; this.tail.rotation.set(-2 - run * .6, 0, Math.sin(this.g.time * 6 + this.i) * .35);
     this.body.updateMatrix(); m4.copy(this.body.matrix).invert(); const duty = lerp(.6, .36, run), dead = this.state === 'dead';
     for (const L of this.legs) {
       const fr = L.z > 0; a.set(L.s * .1, fr ? -.03 : -.05, L.z); let y = 0, al = 0;
       if (walk) { const off = run > .5 ? (fr ? .45 : 0) + (L.s > 0 ? .08 : 0) : L.ph, u = ((this.phase + off) % 1 + 1) % 1, S = stride * duty; if (u < duty) al = S * (.5 - u / duty); else { const w = (u - duty) / (1 - duty); al = S * (-.5 + smooth(w)); y = Math.sin(w * Math.PI) * lerp(.08, .17, run); } al = clamp(al, -.36, .36); }
-      b.set(L.s * .11, y + .03, L.z + al + (this.state === 'tell' ? (fr ? .14 : -.04) : 0)).applyMatrix4(m4); // ground target in body space
+      { const lx = L.s * .11, lz = L.z + al + (this.state === 'tell' ? (fr ? .14 : -.04) : 0); b.set(lx, y + .03 + ground.at(this.pos.x + lx * cy + lz * sy, this.pos.z - lx * sy + lz * cy), lz).applyMatrix4(m4); } // ground target in body space
       if (p.tuck > .01) { c.set(L.s * (dead ? .13 : .1), dead ? -.4 : -.2, L.z + (fr ? .36 : -.36) * (dead ? .35 : 1)); b.lerp(c, dead ? 1 : p.tuck); }
       const end = ik2(a, b, .27, .27, pole.set(0, .1, fr ? -1 : 1), L.up, L.lo); L.paw.position.copy(end); L.paw.rotation.x = -p.pitch;
     }
     const hot = this.state === 'tell' || this.state === 'leap'; this.eye.color.setHex(dead ? 0x1a120c : hot ? 0xff7a1a : 0xd9a03a); this.root.updateMatrixWorld(true);
   }
   hurt(n, dir) {
-    const g = this.g; this.hp -= n; this.pos.y = Math.max(this.pos.y, .02); const dead = this.hp <= 0; a.set(this.pos.x, .5 + this.pos.y, this.pos.z); g.fx.blood(a, dir.clone().setY(.35), dead ? 80 : 45); this.stains.splash(a, .5, .6); sfx.flesh(dead); sfx.splat(false); g.stop(dead ? .07 : .045); g.shake(.25);
+    const g = this.g; this.hp -= n; this.pos.y = Math.max(this.pos.y, .02); const dead = this.hp <= 0; a.set(this.pos.x, .5 + this.pos.y - (this.sink || 0), this.pos.z); g.fx.blood(a, dir.clone().setY(.35), dead ? 80 : 45); this.stains.splash(a, .5, .6); sfx.flesh(dead); sfx.splat(false); g.stop(dead ? .07 : .045); g.shake(.25);
     this.vel.set(dir.x * (dead ? 7 : 5.5), 0, dir.z * (dead ? 7 : 5.5)); this.vy = dead ? 3.6 : 2.2; this.go(dead ? 'dead' : 'hurt'); sfx.pupYelp(dead);
     if (dead) { const x = this.pos.x + dir.x, z = this.pos.z + dir.z; g.fx.splats.add(x, z, 1.5, { pool: true, t: 4 }); this.g.pack.fell(); }
   }
@@ -92,7 +93,7 @@ export class Pack {
   scatter() { for (const h of this.list) if (h.alive) h.go('flee'); }
   // nearest living hyena within r of the player
   near(r) { const P = this.g.player.pos; let best = null; for (const h of this.alive) { const d = Math.hypot(h.pos.x - P.x, h.pos.z - P.z); if (d < r) { r = d; best = h; } } return best; }
-  strike(p1, p2, done, dir, dmg, r = .42) { for (const h of this.alive) if (!done.has(h)) { a.set(0, .02, .42).applyMatrix4(h.body.matrixWorld); b.set(0, 0, -.35).applyMatrix4(h.body.matrixWorld); a.y += .12; b.y += .12; if (segDist(p1, p2, a, b) < r) { done.add(h); h.hurt(dmg, dir); } } }
+  strike(p1, p2, done, dir, dmg, r = .42, up = 0) { for (const h of this.alive) if (!done.has(h)) { a.set(0, .02, .42).applyMatrix4(h.body.matrixWorld); b.set(0, 0, -.35).applyMatrix4(h.body.matrixWorld); a.y += .12 + h.sink - up; b.y += .12 + h.sink - up; /* judged as if on level ground */ if (segDist(p1, p2, a, b) < r) { done.add(h); h.hurt(dmg, dir); } } }
   update(h) {
     const { player: P, boss: B } = this.g; this.cool -= h; this.turn -= h; const L = this.alive;
     if (P.hp <= 0 && P.doll) { // each takes its own side of the body, leaving Skarn's side free

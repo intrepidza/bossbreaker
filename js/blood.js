@@ -1,6 +1,7 @@
 // Blood that stays: stains painted onto character vertices, and splats left on the ground.
 import * as T from 'three';
 import { V, rnd, clamp } from './rig.js';
+import { ground } from './ground.js';
 
 // Capped so fur and steel always show through: a solid red gnoll would look like its red 'unblockable' glow.
 const CAP = .5;
@@ -80,21 +81,23 @@ function splatTexture(kind) {
   for (let i = 0; i < (kind === 3 ? 14 : 34); i++) dot(rnd(6.28), rnd(70, 122), rnd(1, 4.5));
   const t = new T.CanvasTexture(c); t.anisotropy = 4; return t;
 }
+const DIM = new T.Color(.45, .3, .3), FULL = new T.Color(1, 1, 1), UP = new T.Vector3(0, 1, 0), sn = new T.Vector3(), sq = new T.Quaternion();
 export class Splats {
   constructor(scene, per = 220) {
     this.per = per; this.o = new T.Object3D(); this.o.rotation.order = 'YXZ'; this.grow = [];
     const g = new T.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2);
     this.k = [0, 1, 2, 3].map(i => {
       const m = new T.InstancedMesh(g, new T.MeshStandardMaterial({ color: 0x5a0806, alphaMap: splatTexture(i), transparent: true, opacity: .93, depthWrite: false, roughness: .62, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), per);
-      m.receiveShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m); return { m, n: 0 };
+      m.receiveShadow = true; m.frustumCulled = false; m.count = 0; for (let k = 0; k < per; k++) m.setColorAt(k, FULL); scene.add(m); return { m, n: 0, s: [] };
     });
   }
-  set(K, i, s, f) { const o = this.o; o.position.set(s.x, .012, s.z); o.rotation.y = s.a; o.scale.set(s.w * f, 1, s.l * f); o.updateMatrix(); K.m.setMatrixAt(i, o.matrix); K.m.instanceMatrix.needsUpdate = true; }
+  set(K, i, s, f) { const o = this.o; o.position.set(s.x, .014 + s.y, s.z); o.quaternion.setFromAxisAngle(UP, s.a); if (s.y < -.01) { o.position.y += .03; o.quaternion.premultiply(sq.setFromUnitVectors(UP, ground.tilt(s.x, s.z, sn).lerp(UP, .35).normalize())); } o.scale.set(s.w * f, 1, s.l * f); o.updateMatrix(); K.m.setMatrixAt(i, o.matrix); K.m.instanceMatrix.needsUpdate = true; K.m.setColorAt(i, s.y < -.01 ? DIM : FULL); K.m.instanceColor.needsUpdate = true; }
   // yaw + stretch turn a blot into a directional streak; t = seconds to spread
   add(x, z, size, { yaw, stretch = 1, t = .1, pool = false } = {}) {
-    if (Math.hypot(x, z) > 23) return; const K = this.k[pool ? 3 : Math.random() * 3 | 0], i = K.n++ % this.per, s = { x, z, a: yaw ?? rnd(6.28), w: size, l: size * stretch };
+    if (Math.hypot(x, z) > 23) return; const K = this.k[pool ? 3 : Math.random() * 3 | 0], i = K.n++ % this.per, y = ground.at(x, z), fit = y < -.01 ? Math.min(1, .65 / size) : 1, s = { x, z, y, a: yaw ?? rnd(6.28), w: size * fit, l: size * fit * Math.min(stretch, y < -.01 ? 1.4 : 9) }; K.s[i] = s;
     K.m.count = Math.min(this.per, K.n); this.grow = this.grow.filter(q => q.K !== K || q.i !== i); this.set(K, i, s, .1); this.grow.push({ K, i, s, t: 0, T: t });
   }
   update(h) { this.grow = this.grow.filter(q => { q.t += h; const u = clamp(q.t / q.T); this.set(q.K, q.i, q.s, .1 + .9 * (1 - (1 - u) ** 3)); return u < 1; }); }
-  clear() { this.grow = []; for (const K of this.k) { K.n = 0; K.m.count = 0; } }
+  cut(x, z, r) { for (const K of this.k) K.s.forEach((s, i) => { if (s && Math.hypot(s.x - x, s.z - z) < r) { this.set(K, i, s, 0); K.s[i] = null; } }); this.grow = this.grow.filter(q => q.K.s[q.i] === q.s); } // the floor they were on is gone
+  clear() { this.grow = []; for (const K of this.k) { K.n = 0; K.s = []; K.m.count = 0; } }
 }

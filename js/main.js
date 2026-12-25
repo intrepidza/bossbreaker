@@ -8,6 +8,7 @@ import { audio, music, sfx } from './audio.js';
 import { Pack } from './hyena.js';
 import { Vents } from './vents.js';
 import { Storm } from './storm.js';
+import { Rain } from './rain.js';
 import { Wind } from './wind.js';
 import { Title } from './title.js';
 import { Cutscene } from './cutscene.js';
@@ -30,7 +31,7 @@ const input = { keys: new Set(), held: { block: false, sprint: false, heavy: fal
   take(n) { if (this.buf && this.buf.n === n && g.mode === 'play') { if (performance.now() - this.buf.t < 420) { this.buf = null; return true; } this.buf = null; } return false; } };
 const g = { scene, input, mode: 'title', lock: true, time: 0, active: false, practice: false, hitstop: 0, slowT: 0, slowK: 1, trauma: 0, force: null, hold: false, showHit: false };
 g.fx = new FX(scene); g.stop = s => { g.hitstop = Math.max(g.hitstop, s); }; g.shake = a => { g.trauma = Math.min(1.2, g.trauma + a); }; g.slow = (k, t) => { g.slowK = k; g.slowT = t; };
-g.boss = new Boss(g); g.player = new Player(g); g.pack = new Pack(g); g.vents = new Vents(g); g.storm = new Storm(g, arena); g.wind = new Wind(g); const title = new Title(g.player); g.camYaw = () => { cam.getWorldDirection(tmp); return Math.atan2(tmp.x, tmp.z); }; const P = g.player, B = g.boss;
+g.boss = new Boss(g); g.player = new Player(g); g.pack = new Pack(g); g.vents = new Vents(g); g.storm = new Storm(g, arena); g.wind = new Wind(g); g.cam = cam; g.rain = new Rain(g, arena); const title = new Title(g.player); g.camYaw = () => { cam.getWorldDirection(tmp); return Math.atan2(tmp.x, tmp.z); }; const P = g.player, B = g.boss;
 
 const KEY = { ControlLeft: 'roll', ControlRight: 'roll', KeyC: 'roll', Space: 'jump', KeyR: 'heal', KeyX: 'swap' };
 // Browsers never let a page block Ctrl+W, so ask before leaving if Ctrl was just used to roll
@@ -116,13 +117,13 @@ function hud(dt) {
   $('lunge').style.opacity = P.lungeT > .14 ? 1 : 0; W('lub', P.lungeT / LUNGE);
   $('brace').style.opacity = P.brace > .15 ? 1 : 0; W('brb', P.brace / BRACE);
   critT -= dt; $('dmg').className = critT > 0 ? 'crit' : ''; const sh = B.alive ? clamp(B.shock / 5) : 0; $('shock').style.opacity = sh > 0 ? 1 : 0; W('shb', sh); canvas.classList.toggle('stun', P.state === 'stunned');
-  $('fl').textContent = P.flasks; $('dmg').textContent = dmgSum ? Math.round(dmgSum) : ''; noteT -= dt; $('note').style.opacity = clamp(noteT * 2);
+  $('fl').textContent = P.flasks; $('fk').classList.toggle('empty', !P.flasks); $('dmg').textContent = dmgSum ? Math.round(dmgSum) : ''; noteT -= dt; $('note').style.opacity = clamp(noteT * 2);
   const L = $('lock'), on = g.lock && B.alive && ['play', 'pause'].includes(g.mode); L.style.display = on ? 'block' : 'none'; if (on) { tmp.set(0, .15, .1).applyMatrix4(B.rig.chest.matrixWorld).project(cam); L.style.left = (tmp.x * .5 + .5) * 100 + '%'; L.style.top = (.5 - tmp.y * .5) * 100 + '%'; }
   B.eyes.getWorldPosition(flare.position); let e = B.eyeFlash; const rage = B.phase === 3 && B.alive && e < .22; if (rage) e = .22 + Math.sin(g.time * 9) * .03; flare.visible = e > .02; flare.scale.setScalar(.4 + Math.sin(Math.min(1, (1 - e) * 5) * Math.PI / 2) * (B.eyeRed ? 3.2 : 2.3) * e); flare.material.color.setHex(B.eyeRed || rage ? 0xff2010 : 0xffb550); flare.material.opacity = Math.min(1, e * 1.6);
 }
 
 // ---------- flow ----------
-function tune() { g.mode === 'title' && opt.music ? music.play() : music.stop(); }
+function tune(fade) { const want = !opt.music ? null : g.mode === 'title' ? 'title' : ['intro', 'play', 'pause'].includes(g.mode) && !g.practice ? 'fight' : null; want ? music.play(want) : music.stop(fade); } // the fight has its own track from Skarn's entrance until one of them falls; practice is quiet
 // browsers keep a page silent until the first click or key press
 function wake(e) { if (g.mode !== 'title' || e?.target.closest?.('#go,#goprac,#music')) return; audio.init(); audio.volume(opt.vol); tune(); }
 for (const e of ['pointerdown', 'click', 'keydown']) addEventListener(e, wake, true);
@@ -134,10 +135,12 @@ addEventListener('click', e => { if (idle()) { e.preventDefault(); e.stopPropaga
 addEventListener('keydown', e => { if (g.mode !== 'title' || $('title').hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !(e.code === 'Backquote' || e.key === '~')) return; const b = $('goprac'); b.hidden = !b.hidden; }, true);
 addEventListener('keydown', e => { if (!idle() || e.repeat || e.ctrlKey || e.altKey || e.metaKey || /^(Tab|Escape|Shift|Control|Alt|Meta|F\d*|f|CapsLock)/.test(e.key)) return; e.preventDefault(); e.stopPropagation(); reveal(); addEventListener('keyup', () => setTimeout(() => g.mode === 'title' && $('go').focus({ preventScroll: true })), { once: true }); }, true); // the focus waits for the key to come up, so one press can't also start the fight
 document.addEventListener('visibilitychange', () => { if (g.mode === 'title') audio.suspend(document.hidden); });
-const musicLabel = () => { $('music').textContent = `Music: ${opt.music ? 'on' : 'off'}`; }; musicLabel();
+const musicLabel = () => { $('music').textContent = $('music2').textContent = `Music: ${opt.music ? 'on' : 'off'}`; }; musicLabel();
 $('music').onclick = () => { audio.init(); audio.volume(opt.vol); if (opt.music && !music.on) { tune(); return; } opt.music = !opt.music; store.set('music', opt.music); musicLabel(); tune(); }; // the very first click only wakes the sound
+$('music2').onclick = () => { opt.music = !opt.music; store.set('music', opt.music); musicLabel(); tune(.3); };
 function show(id) { tune(); if (id !== 'title') $('title').classList.remove('idle'); $('vig').hidden = g.mode === 'title'; for (const s of ['title', 'pause', 'end', 'board']) $(s).hidden = s !== id; $('hud').classList.toggle('on', id !== 'title' && !g.cut && g.mode !== 'intro'); }
 function start() {
+  if (music.track === 'fight') music.stop(.4); // a restart begins the track afresh
   audio.init(); audio.volume(opt.vol); g.cut?.dispose(); g.cut = null; g.intro?.hide(); g.intro = null; P.reset(); B.reset(); g.pack.reset(); g.vents.reset(); g.storm.reset(); g.fx.clear(); g.fx.wash(); PILLARS.forEach(p => p.clean()); g.dark = 0; Object.assign(g, { mode: 'play', lock: true, active: true, hitstop: 0, slowT: 0, trauma: 0, endT: 0, force: null, startT: g.time, clock: 0 }); input.buf = null; hpLag = 100; bLag = 1; dmgSum = 0; view.yaw = 0; view.pitch = .17; view.piv.set(0, 1.5, -8);
   // practice drops straight in, as do test runs and anyone who prefers less motion
   if (!g.practice && !g.test && !g.manual && !matchMedia('(prefers-reduced-motion: reduce)').matches) { g.mode = 'intro'; g.intro = new Intro(g, () => { g.intro = null; g.mode = 'play'; g.startT = g.time; input.buf = null; input.mouse = {}; show(null); }); }
@@ -147,8 +150,8 @@ function start() {
 function arm(on) { g.armed = on; $('armed').textContent = $('armbtn').lastChild.textContent = on ? 'on' : 'off'; if (!on) g.pack.scatter(); if (g.mode === 'play') g.note(on ? 'Skarn will attack' : 'Skarn will not attack'); }
 function pause() { g.mode = 'pause'; show('pause'); input.keys.clear(); input.mouse = {}; if (document.pointerLockElement) document.exitPointerLock(); audio.suspend(true); $('resume').focus(); }
 function resume() { g.mode = 'play'; show(null); audio.suspend(false); document.activeElement?.blur(); lockPointer(); }
-function end(won) { g.mode = won ? 'won' : 'dead'; g.endT = 0; const ms = g.killMs; const pc = Math.ceil(B.hp / B.hpMax * 100); setTimeout(() => { if (g.mode !== (won ? 'won' : 'dead')) return; won ? sfx.win() : sfx.lose(); $('endh').textContent = won ? 'Beast slain' : 'You died'; $('end').className = won ? 'screen won' : 'screen'; $('endp').textContent = won ? `Skarn fell in ${clock(ms)}` : `Skarn had ${pc}% health left.`; show('end'); if (document.pointerLockElement) { hadLock = false; document.exitPointerLock(); } $('again').focus({ preventScroll: true }); won ? offerScore(ms) : $('score').hidden = true; }, won ? 50 : 3400); } // a loss first shows Skarn's howl and the pack at the body
-g.onDeath = () => end(false); g.onWin = () => { g.killMs = Math.round(g.clock * 1000); g.mode = 'cut'; input.buf = null; input.mouse = {}; g.cut = new Cutscene(g, () => { g.fromCut = true; end(true); }); };
+function end(won) { g.mode = won ? 'won' : 'dead'; g.endT = 0; tune(1.2); const ms = g.killMs; const pc = Math.ceil(B.hp / B.hpMax * 100); setTimeout(() => { if (g.mode !== (won ? 'won' : 'dead')) return; won ? sfx.win() : sfx.lose(); $('endh').textContent = won ? 'Beast slain' : 'You died'; $('end').className = won ? 'screen won' : 'screen'; $('endp').textContent = won ? `Skarn fell in ${clock(ms)}` : `Skarn had ${pc}% health left.`; show('end'); if (document.pointerLockElement) { hadLock = false; document.exitPointerLock(); } $('again').focus({ preventScroll: true }); won ? offerScore(ms) : $('score').hidden = true; }, won ? 50 : 3400); } // a loss first shows Skarn's howl and the pack at the body
+g.onDeath = () => end(false); g.onWin = () => { g.killMs = Math.round(g.clock * 1000); g.mode = 'cut'; tune(2.5); input.buf = null; input.mouse = {}; g.cut = new Cutscene(g, () => { g.fromCut = true; end(true); }); };
 $('go').onclick = () => { g.practice = false; start(); }; $('goprac').onclick = () => { g.practice = true; start(); }; $('resume').onclick = resume; $('armbtn').onclick = () => arm(!g.armed); $('again').onclick = start; $('restart').onclick = start; $('quit').onclick = () => { g.mode = 'title'; g.cut?.dispose(); g.cut = null; P.reset(); B.reset(); g.pack.reset(); g.vents.reset(); g.storm.reset(); g.fx.clear(); g.fx.wash(); audio.suspend(false); show('title'); };
 for (const k of ['sens', 'vol', 'shake']) { const el = $(k); el.value = opt[k]; el.oninput = () => { opt[k] = +el.value; store.set(k, opt[k]); if (k === 'vol') audio.volume(opt.vol); }; }
 
@@ -203,8 +206,8 @@ function advance(dt) {
   g.intro?.update(dt); if (g.mode === 'play') g.clock += dt; // real fight time: pauses and the cutscene do not count
   let s = dt; if (g.hitstop > 0) { g.hitstop -= dt; s *= .04; } else if (g.slowT > 0) { g.slowT -= dt; s *= g.slowK; }
   g.cut?.update(dt); const n = Math.max(1, Math.ceil(s * 120)); for (let i = 0; i < n; i++) step(s / n);
-  if (g.mode === 'play' && !g.test) { const b0 = beat | 0; beat += dt * [4.2, 5.2, 6.6][B.phase - 1]; if ((beat | 0) !== b0) { const v = (B.phase >= 2 ? PAT2 : PAT)[(beat | 0) % 8]; if (v) sfx.drum(v * .55); } }
-  P.trail.update(s); for (const t of B.trails) t.update(s); g.fx.update(s); updateFur(s); P.cape.draw(); P.draw(s); B.draw(s); g.storm.update(dt); g.fx.updateBolts(dt, cam);
+  if (g.mode === 'play' && !g.test) { const b0 = beat | 0; beat += dt * [4.2, 5.2, 6.6][B.phase - 1]; if ((beat | 0) !== b0) { const v = (B.phase >= 2 ? PAT2 : PAT)[(beat | 0) % 8]; if (v && music.track !== 'fight') sfx.drum(v * .55); /* the war drum only stands in when there is no fight music */ } }
+  P.trail.update(s); for (const t of B.trails) t.update(s); g.fx.update(s); updateFur(s); P.cape.draw(); P.draw(s); B.draw(s); g.storm.update(dt); g.rain.update(dt); g.fx.updateBolts(dt, cam);
   g.dark = Math.max(0, (g.dark || 0) - dt * 2.2); renderer.toneMappingExposure = 1.05 * (1 - .5 * g.dark); hitboxes(); // sky dims for the strike, no white flash
 }
 function size() { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, 1.75) * scale; renderer.setPixelRatio(r); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); title.size(w, h); g.fx.u.h.value = h * r / (2 * Math.tan(cam.fov * Math.PI / 360)); }

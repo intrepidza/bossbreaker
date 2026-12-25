@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { V, rnd, clamp, lerp } from './rig.js';
 import { RAD } from './models.js';
+import { ground } from './ground.js';
 
 const DT = 1 / 120, G = 15, ITER = 12, Y = V(0, 1, 0);
 const _a = V(), _b = V(), _c = V(), _m = new T.Matrix4(), _q = new T.Quaternion(), _q2 = new T.Quaternion();
@@ -19,11 +20,11 @@ class Body { // particles + limits
     for (let i = 0; i < ITER; i++) {
       for (const c of this.c) { let k = c.k; if (c.fade) { k *= 1 - t / c.fade; if (k <= 0) continue; } _a.subVectors(c.b.x, c.a.x); const d = _a.length() || 1e-5, L = d < c.lo ? c.lo : d > c.hi ? c.hi : d; if (L === d) continue; const f = k * (d - L) / d / (c.a.w + c.b.w); c.a.x.addScaledVector(_a, f * c.a.w); c.b.x.addScaledVector(_a, -f * c.b.w); }
       if (this.extra) this.extra(t);
-      for (const p of this.p) if (p.x.y < p.r) p.x.y = p.r;
+      for (const p of this.p) { if (p.x.y > p.r) continue; const f = p.r + ground.at(p.x.x, p.x.z); if (p.x.y < f) p.x.y = f; }
     }
     let e = 0;
     for (const p of this.p) {
-      const down = p.x.y <= p.r + .002, fall = p.v.y; p.v.subVectors(p.x, p.o).multiplyScalar(1 / DT);
+      const down = p.x.y <= p.r + .002 && p.x.y <= p.r + ground.at(p.x.x, p.x.z) + .002, fall = p.v.y; p.v.subVectors(p.x, p.o).multiplyScalar(1 / DT);
       if (down) { p.hit = Math.max(p.hit, -fall); const f = Math.exp(-(p.grip ?? 9) * DT); p.v.x *= f; p.v.z *= f; if (p.v.y < 0) p.v.y = 0; if (fall < -2.2) p.v.y += -fall * .16; }
       const r = Math.hypot(p.x.x, p.x.z), R = RAD - .5; if (r > R) { p.x.x *= R / r; p.x.z *= R / r; p.v.x *= .5; p.v.z *= .5; } e = Math.max(e, p.v.lengthSq());
     }
@@ -37,7 +38,7 @@ export class Ragdoll {
     this.rig = rig; const D = rig.D, S = rig.S, b = this.b = new Body(), W = (o, x, y, z) => o.localToWorld(V(x, y, z)); this.t = this.acc = 0; this.onThud = onThud; this.still = 0; rig.root.updateMatrixWorld(true);
     this.inv = rig.body.matrixWorld.clone().invert(); this.invQ = rig.body.getWorldQuaternion(new T.Quaternion()).invert();
     const n = this.n = { M: b.add(W(rig.chest, 0, 0, 0), R.belly * S, .5), C: b.add(W(rig.neck, 0, 0, 0), R.neck * S, .5), H: b.add(W(rig.neck, 0, R.headY, 0), R.head * S, .8), F: b.add(W(rig.neck, 0, R.face[0], R.face[1]), R.face[2] * S, .8) };
-    this.L = rig.side.map(f => ({ f, S: b.add(W(rig.chest, f.s * D.shW, D.shY, D.shZ || 0), R.shoulder * S, .55), E: b.add(f.fa.getWorldPosition(V()), R.elbow * S), W: b.add(f.hand.getWorldPosition(V()), R.wrist * S), P: b.add(W(rig.hips, f.s * D.hipW, -.05, 0), R.hip * S, .5), K: b.add(f.sh.getWorldPosition(V()), R.knee * S), A: b.add(D.hockZ ? f.mt.getWorldPosition(V()) : W(f.ft, 0, D.hockY, 0), R.ankle * S), T: b.add(D.hockZ ? f.ft.getWorldPosition(V()).setY(Math.max(R.toe * S, f.ft.getWorldPosition(V()).y)) : W(f.ft, 0, .035, .15), R.toe * S) }));
+    this.L = rig.side.map(f => ({ f, S: b.add(W(rig.chest, f.s * D.shW, D.shY, D.shZ || 0), R.shoulder * S, .55), E: b.add(f.fa.getWorldPosition(V()), R.elbow * S), W: b.add(f.hand.getWorldPosition(V()), R.wrist * S), P: b.add(W(rig.hips, f.s * D.hipW, -.05, 0), R.hip * S, .5), K: b.add(f.sh.getWorldPosition(V()), R.knee * S), A: b.add(D.hockZ ? f.mt.getWorldPosition(V()) : W(f.ft, 0, D.hockY, 0), R.ankle * S), T: b.add(D.hockZ ? f.ft.getWorldPosition(V()).setY(Math.max(R.toe * S - rig.sink, f.ft.getWorldPosition(V()).y)) : W(f.ft, 0, .035, .15), R.toe * S) }));
     const [l, r] = this.L, { M, C, H, F } = n;
     // rigid chest, rigid pelvis, a spine that bends and twists a little
     for (const [x, y] of [[M, C], [M, l.S], [M, r.S], [l.S, r.S], [C, l.S], [C, r.S], [M, l.P], [M, r.P], [l.P, r.P], [C, H], [C, F], [H, F]]) b.tie(x, y);

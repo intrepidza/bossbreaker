@@ -1,5 +1,5 @@
-// Effects are synthesised, apart from the recordings listed in BANK. Title music: audio/title.mp3.
-let gale, ac, out, noiseBuf, vol = .7;
+// Effects are synthesised, apart from the recordings listed in BANK. Music: audio/title.mp3 and audio/fight.mp3.
+let gale, pour, ac, out, noiseBuf, vol = .7;
 export const audio = {
   init() {
     if (ac) { ac.resume(); return; }
@@ -8,51 +8,65 @@ export const audio = {
     out = ac.createGain(); out.gain.value = vol; out.connect(comp); comp.connect(ac.destination);
     noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    wind(); audio.ready = loadBank();
+    wind(); downpour(); audio.ready = loadBank();
   },
   volume(v) { vol = v; if (out) out.gain.value = v; if (master) master.gain.value = v; },
   wind(k) { if (gale) { gale.g.gain.setTargetAtTime(.018 + k * .042, ac.currentTime, .25); gale.f.frequency.setTargetAtTime(300 + k * 330, ac.currentTime, .3); } },
+  rain(k) { if (pour && Math.abs(k - pour.k) > .004) { pour.k = k; pour.g.gain.setTargetAtTime(k * 1.2, ac.currentTime, .3); } },
   suspend(b) { if (ac) b ? ac.suspend() : ac.resume(); },
 };
-// ---------- title music ----------
-// The track opens softly and dies away, so each pass starts while the last one is still fading: no gap at the join.
-const TRACK = 'audio/title.mp3', LEVEL = .6, LEAD = .1, OVERLAP = 1.3;
-let master, fader, song, loading, wanted = false, nextAt = 0, playing = [];
+// ---------- music ----------
+// Each track starts again while its last notes are still dying away, so there is no gap at the join.
+// lead: silence skipped at the front; overlap: seconds from the end at which the next pass comes in; rise: fade-in. Level is set so Skarn's warnings stay clear over it.
+const TRACKS = {
+  title: { url: 'audio/title.mp3', level: .6, lead: .1, overlap: 1.3, rise: 1 },
+  fight: { url: 'audio/fight.mp3', level: .35, lead: .5, overlap: 4.7, rise: .5 },
+};
+let master, on = null; // on: what is playing now
+const fetchTrack = T => T.loading ||= fetch(T.url).then(q => { if (!q.ok) throw 0; return q.arrayBuffer(); }).then(b => ac.decodeAudioData(b)).catch(e => { T.loading = null; throw e; });
 function cue() { // keeps a few seconds booked ahead
-  if (!wanted || !song || !ac) return; const now = ac.currentTime; if (nextAt && nextAt > now + 5) return;
-  const s = ac.createBufferSource(), at = Math.max(nextAt, now + .05); s.buffer = song; s.connect(fader); s.start(at, LEAD); playing.push(s); s.onended = () => { playing = playing.filter(q => q !== s); }; nextAt = at + song.duration - LEAD - OVERLAP;
+  if (!on?.song) return; const me = on, { T, song } = me, now = ac.currentTime; if (me.next && me.next > now + 5) return;
+  const s = ac.createBufferSource(), at = Math.max(me.next, now + .05); s.buffer = song; s.connect(me.fader); s.start(at, T.lead); me.playing.push(s); s.onended = () => { me.playing = me.playing.filter(q => q !== s); }; me.next = at + song.duration - T.lead - T.overlap;
 }
 setInterval(cue, 1000);
 export const music = {
-  get on() { return wanted && playing.length > 0 && ac?.state === 'running'; },
-  async play() {
-    if (!ac || wanted) return; wanted = true;
-    if (!master) { master = ac.createGain(); master.gain.value = vol; master.connect(ac.destination); }
-    fader = ac.createGain(); fader.connect(master); fader.gain.setValueAtTime(0, ac.currentTime); nextAt = 0;
-    try { song ||= await (loading ||= fetch(TRACK).then(q => { if (!q.ok) throw 0; return q.arrayBuffer(); }).then(b => ac.decodeAudioData(b))); } catch { loading = null; wanted = false; return; } // no file: the title is simply quiet
-    if (!wanted || playing.length) return; fader.gain.setValueAtTime(0, ac.currentTime); fader.gain.linearRampToValueAtTime(LEVEL, ac.currentTime + 1); cue();
+  get on() { return !!on?.playing.length && ac?.state === 'running'; },
+  get track() { return on?.name ?? null; },
+  async play(name) {
+    if (!ac || on?.name === name) return; music.stop(); const T = TRACKS[name], me = on = { name, T, fader: ac.createGain(), playing: [], next: 0, song: null };
+    if (!master) { master = ac.createGain(); master.gain.value = vol; master.connect(ac.destination); } me.fader.connect(master); me.fader.gain.setValueAtTime(0, ac.currentTime);
+    let song; try { song = await fetchTrack(T); } catch { if (on === me) on = null; return; } // no file: simply quiet
+    if (name === 'title') fetchTrack(TRACKS.fight).catch(() => {}); // have it ready for the fight
+    if (on !== me) return; me.song = song; me.fader.gain.setValueAtTime(0, ac.currentTime); me.fader.gain.linearRampToValueAtTime(T.level, ac.currentTime + T.rise); cue();
   },
   stop(fade = 1.6) {
-    if (!wanted) return; wanted = false; const t = ac.currentTime, g = fader.gain, v = g.value; g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.linearRampToValueAtTime(0, t + fade); for (const s of playing) s.stop(t + fade + .05); playing = [];
+    if (!on) return; const { fader, playing } = on, t = ac.currentTime, g = fader.gain, v = g.value; on = null; g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.linearRampToValueAtTime(0, t + fade); for (const s of playing) s.stop(t + fade + .05);
   },
 };
 const r = (a, b) => a + Math.random() * (b - a);
 // ---------- recordings ----------
 // audio/sfx/flesh1.wav, flesh2.wav ... n = how many there are. Replace a file under the same name and it just works: silence at the
 // front is skipped, the volume is evened out and long tails fade, all here, never in the file. A missing file falls back to the synth.
-// at: share of the peak that counts as the start; max: seconds kept; db: loudness of the loudest moment; solo: a new one fades out the last
+// at: share of the peak that counts as the start; max: seconds kept; db: loudness of the loudest moment; top: highest peak allowed, for clips with a sharp click in them; solo: a new one fades out the last; plain: a single file with no number in its name; loop: the file is a seamless loop, so it is cut at its quietest point instead of its ends
 // voice: Skarn has one throat. A sound of higher or equal rank cuts off the one before; a lower one is swallowed, so a grunt never hides a warning.
 // Listed in the order they are fetched: what is heard first and most often comes first.
 const BANK = {
-  swing: { n: 4, at: .3, max: .5, db: -24 },
+  swing: { n: 4, at: .3, max: .5, db: -17 },
   flesh: { n: 4, at: .4, max: .7, db: -16 },
   block: { n: 4, at: .3, max: .7, db: -16 },
+  step: { n: 4, at: .3, max: .3, db: -22 },
+  bigStep: { n: 4, at: .3, max: .5, db: -15 },
+  claw: { n: 4, at: .3, max: .4, db: -18 },
+  splat: { n: 4, at: .12, max: .5, db: -20, top: .4 },
   roar: { n: 4, at: .3, max: 2.2, db: -11, voice: 3 },
   growl: { n: 4, at: .25, max: 1.1, db: -19, voice: 2 },
   snarl: { n: 4, at: .25, max: 1, db: -18, voice: 2 },
   rear: { n: 4, at: .25, max: 1, db: -18, voice: 2 },
-  heavySwing: { n: 4, at: .3, max: .5, db: -21 },
+  heavySwing: { n: 4, at: .3, max: .5, db: -15.5 },
+  whirlwind: { n: 1, at: .1, max: .6, db: -17, loop: true },
+  roll: { n: 4, at: .25, max: .5, db: -20 },
   hurt: { n: 4, at: .3, max: .5, db: -17 },
+  healing: { n: 1, at: .1, max: 2, db: -19 },
   parry: { n: 4, at: .3, max: 1, db: -15 },
   slam: { n: 4, at: .4, max: 2.4, db: -13, solo: true },
   yelp: { n: 4, at: .25, max: .5, db: -17, voice: 3 },
@@ -64,18 +78,27 @@ const BANK = {
   pupGrowl: { n: 4, at: .25, max: .6, db: -23 },
   pupYelp: { n: 4, at: .25, max: .5, db: -21 },
   enrage: { n: 4, at: .2, max: 2.4, db: -8.5, voice: 3 },
+  clack: { n: 4, at: .5, max: .4, db: -17, top: .6 },
+  crit: { n: 4, at: .3, max: .5, db: -11 },
+  bash: { n: 4, at: .3, max: .5, db: -8 },
+  inhale: { n: 4, at: .2, max: .58, db: -24 },
+  loss: { n: 1, at: .1, max: 4, db: -7, plain: true },
   die: { n: 4, at: .2, max: 2.4, db: -11, voice: 3 },
 };
 let throat = null;
-const loadBank = () => Promise.all(Object.entries(BANK).flatMap(([name, B]) => { B.takes = []; return Array.from({ length: B.n }, async (_, i) => { try { const q = await fetch(`audio/sfx/${name}${i + 1}.wav`); if (!q.ok) return; B.takes.push(measure(await ac.decodeAudioData(await q.arrayBuffer()), B)); } catch { /* the synth stands in */ } }); }));
+const loadBank = () => Promise.all(Object.entries(BANK).flatMap(([name, B]) => { B.takes = []; return Array.from({ length: B.n }, async (_, i) => { try { const q = await fetch(`audio/sfx/${name}${B.plain ? '' : i + 1}.wav`); if (!q.ok) return; const d = await ac.decodeAudioData(await q.arrayBuffer()); B.takes.push(measure(B.loop ? recut(d) : d, B)); } catch { /* the synth stands in */ } }); }));
+function recut(buf) { // turns a loop round so that it starts and ends in its quietest moment: one whole whoosh, ready to overlap with the next
+  const n = buf.length, sr = buf.sampleRate, w = sr * .06 | 0, d0 = buf.getChannelData(0); let low = 1e9, cut = 0; for (let i = 0; i < n; i += w >> 2) { let q = 0; for (let j = 0; j < w; j++) q += d0[(i + j) % n] ** 2; if (q < low) { low = q; cut = (i + (w >> 1)) % n; } }
+  const out = ac.createBuffer(buf.numberOfChannels, n, sr), ease = sr * .006 | 0; for (let c = 0; c < buf.numberOfChannels; c++) { const a = buf.getChannelData(c), b = out.getChannelData(c), step = a[n - 1] - a[0]; for (let i = 0; i < n; i++) { const k = (i + cut) % n; b[i] = a[k] + (k < ease ? step * (1 - k / ease) : 0); } } return out; // the small jump at the old join is smoothed away
+}
 function measure(buf, B) { // where the sound starts and ends, and the gain that brings it to B.db
   const n = buf.length, sr = buf.sampleRate, x = new Float32Array(n); for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / buf.numberOfChannels; }
   let pk = 0; for (const v of x) pk = Math.max(pk, Math.abs(v)); if (pk < .001) throw 0; let a = 0, z = n - 1; while (Math.abs(x[a]) < pk * B.at) a++; while (Math.abs(x[z]) < pk * .015) z--; a = Math.max(0, a - sr * .004 | 0);
   const w = sr * .05 | 0; let top = 0; for (let i = a; i < z; i += w >> 1) { let q = 0; for (let j = i; j < Math.min(n, i + w); j++) q += x[j] * x[j]; top = Math.max(top, q / w); }
-  return { buf, from: a / sr, len: Math.min(B.max, (z - a) / sr), gain: Math.min(8, 10 ** (B.db / 20) / Math.sqrt(top)) };
+  return { buf, from: a / sr, len: Math.min(B.max, (z - a) / sr), gain: Math.min(8, (B.top || 1.2) / pk, 10 ** (B.db / 20) / Math.sqrt(top)) };
 }
 function rec(name, k = 1, rate = 1, dur = 9, rank = BANK[name].voice) { // plays one of the takes, never the same twice running; false if there are none
-  const B = BANK[name]; if (!ac || !B.takes?.length) return false; if (rank !== undefined && throat && throat.rank > rank) return true; let q; do q = B.takes[Math.random() * B.takes.length | 0]; while (q === B.last && B.takes.length > 1); B.last = q; rate *= r(.96, 1.04);
+  const B = BANK[name]; if (!ac || !B.takes?.length) return false; if (rank !== undefined && throat && throat.rank > rank) return true; let q; do q = B.takes[Math.random() * B.takes.length | 0]; while (q === B.last && B.takes.length > 1); B.last = q; if (!B.plain) rate *= r(.96, 1.04);
   const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime, T = Math.min(dur, q.len / rate), fade = Math.min(.35, T * .3), v = q.gain * k; s.buffer = q.buf; s.playbackRate.value = rate; s.connect(g); g.connect(out);
   g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .003); g.gain.setValueAtTime(v, t + T - fade); g.gain.linearRampToValueAtTime(0, t + T); s.start(t, q.from); s.stop(t + T + .02);
   const hush = o => { if (!o) return; o.g.gain.cancelScheduledValues(t); o.g.gain.setTargetAtTime(0, t, .05); o.s.stop(t + .3); }, me = { s, g, rank, name };
@@ -116,6 +139,11 @@ function threeNotes() {
     for (const [type, m, det, v] of [['sawtooth', 1, -6, .42], ['sawtooth', 1, 7, .42], ['triangle', 2, 0, .2], ['sine', 1, 0, .8]]) { const o = ac.createOscillator(), a = ac.createGain(); o.type = type; o.frequency.value = hz * m; o.detune.value = det; a.gain.value = v; o.connect(a); a.connect(type === 'sine' ? g : f); o.start(t); o.stop(t + len + .05); }
   });
 }
+function downpour() { // a broad hiss, a lower drumming on the stone, and a slow swell so it never sits still
+  const g = ac.createGain(), sw = ac.createOscillator(), sg = ac.createGain(), m = ac.createGain(); g.gain.value = 0; g.connect(m); m.gain.value = .85; sw.frequency.value = .17; sg.gain.value = .15; sw.connect(sg); sg.connect(m.gain); m.connect(out); sw.start();
+  for (const [type, f, q, v, rate, at] of [['bandpass', 4300, .45, .085, 1, 0], ['bandpass', 1300, .5, .06, .83, .7], ['lowpass', 330, .6, .09, .61, 1.3]]) { const s = ac.createBufferSource(), b = ac.createBiquadFilter(), a = ac.createGain(); s.buffer = noiseBuf; s.loop = true; s.playbackRate.value = rate; b.type = type; b.frequency.value = f; b.Q.value = q; a.gain.value = v; s.connect(b); b.connect(a); a.connect(g); s.start(0, at); }
+  pour = { g, k: 0 };
+}
 function wind() {
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain();
   s.buffer = noiseBuf; s.loop = true; f.type = 'bandpass'; f.frequency.value = 380; f.Q.value = .8; g.gain.value = 0; l.frequency.value = .11; lg.gain.value = 190;
@@ -125,26 +153,27 @@ const metal = (p, d, base) => [1, 1.51, 2.32, 3.17, 4.61].forEach((m, i) => tone
 export const sfx = {
   swing: (p = 1) => rec('swing', 1, p) || noise('bandpass', 500 * p, 2100 * p, 1.4, .32, .06, .14),
   heavySwing: () => { if (rec('heavySwing')) return; noise('bandpass', 260, 1300, 1.2, .5, .09, .2); },
-  claw: () => { noise('bandpass', 380, 1500, 1.1, .5, .05, .15); },
+  claw: () => { if (rec('claw')) return; noise('bandpass', 380, 1500, 1.1, .5, .05, .15); },
   flesh: big => rec('flesh', big ? 1.15 : .8, big ? .92 : 1.06) || sfx.thump(big),
   thump: big => { noise('lowpass', 2600, 200, .8, .75, .002, big ? .2 : .12); tone('sine', big ? 150 : 190, 45, .8, .002, big ? .24 : .14); noise('bandpass', 900, 400, 3, .35, .01, .1, .02); },
   thud: k => { tone('sine', 120, 34, .95 * k, .003, .3); noise('lowpass', 1300, 90, .8, .85 * k, .002, .24); metal(.13 * k, .3, r(170, 260)); },
   clink: () => metal(.05, .16, r(700, 1100)),
   dent: () => { metal(.13, .28, r(150, 200)); noise('lowpass', 1200, 120, .8, .5, .002, .12); },
-  splat: big => { noise('bandpass', 1400, 320, 2.2, .4, .012, big ? .3 : .18, .03); noise('lowpass', 900, 200, 3, .35, .02, .22, .1); },
+  splat: big => { if (rec('splat', big ? 1.2 : .85, big ? .92 : 1.05)) return; noise('bandpass', 1400, 320, 2.2, .4, .012, big ? .3 : .18, .03); noise('lowpass', 900, 200, 3, .35, .02, .22, .1); },
   burst: () => { if (rec('burst')) return; noise('lowpass', 2400, 110, 1.2, 1, .002, .42); noise('bandpass', 1100, 260, 2.4, .7, .01, .4, .03); noise('bandpass', 1700, 500, 3, .35, .03, .5, .16); tone('sine', 150, 32, .9, .002, .34); },
   thunder: () => { if (rec('thunder')) return; noise('highpass', 6500, 1800, .7, .8, .001, .12); noise('bandpass', 2400, 300, .8, .9, .002, .35); noise('lowpass', 700, 50, .7, 1, .01, 1.7, .05); tone('sine', 72, 26, .9, .004, 1.2); tone('sawtooth', 118, 122, .07, .05, .9, .1); },
   thunderFar: v => { noise('lowpass', 240, 60, .7, .42 * v, .25, 2.4); noise('lowpass', 420, 90, .8, .2 * v, .05, .9, .35); tone('sine', 48, 30, .22 * v, .3, 1.8); },
   boom: () => { tone('sine', 130, 18, 1, .002, 2.2); noise('lowpass', 5000, 50, .7, 1, .001, 1.9); noise('bandpass', 900, 180, .8, .8, .01, 1.2, .06); tone('sine', 2100, 1900, .06, .05, 2.4, .1); },
   zap: () => { noise('highpass', 5200, 2400, 1, .5, .001, .2); tone('sawtooth', 900, 90, .2, .002, .16); tone('square', 124, 118, .09, .01, .4); },
   block: () => rec('block') || sfx.clack(),
-  clack: () => { metal(.16, .32, r(330, 370)); noise('lowpass', 1800, 150, .7, .7, .002, .13); tone('sine', 120, 50, .6, .002, .16); },
+  clack: () => rec('clack') || sfx.stick(),
+  stick: () => { metal(.16, .32, r(330, 370)); noise('lowpass', 1800, 150, .7, .7, .002, .13); tone('sine', 120, 50, .6, .002, .16); },
   parry: () => { if (rec('parry')) return; metal(.24, 1.1, 720); noise('highpass', 5000, 2500, .7, .4, .001, .09); tone('sine', 170, 60, .6, .002, .2); },
   guardBreak: () => { metal(.22, .7, 210); noise('lowpass', 3000, 120, .7, .9, .002, .35); },
   hurt: () => { noise('lowpass', 1500, 130, .8, .9, .002, .18); tone('sine', 130, 38, .9, .002, .22); rec('hurt') || voice(190, 160, 110, .2, .25, 12, 600); },
-  roll: () => { noise('lowpass', 900, 220, .7, .35, .05, .3); noise('bandpass', 1900, 900, 1, .1, .04, .14); },
-  step: v => noise('lowpass', r(500, 750), 130, .8, .1 * v, .003, .07),
-  bigStep: v => { noise('lowpass', 400, 80, .8, .28 * v, .004, .12); tone('sine', 75, 38, .26 * v, .003, .12); },
+  roll: () => { if (rec('roll')) return; noise('lowpass', 900, 220, .7, .35, .05, .3); noise('bandpass', 1900, 900, 1, .1, .04, .14); },
+  step: v => rec('step', v) || noise('lowpass', r(500, 750), 130, .8, .1 * v, .003, .07),
+  bigStep: v => { if (rec('bigStep', v)) return; noise('lowpass', 400, 80, .8, .28 * v, .004, .12); tone('sine', 75, 38, .26 * v, .003, .12); },
   slam: () => { if (rec('slam')) return; tone('sine', 95, 24, 1, .003, .75); noise('lowpass', 2200, 60, .7, 1, .002, .6); noise('bandpass', 700, 250, 1, .4, .05, .9, .08); },
   glint: red => { tone('sine', red ? 640 : 1500, red ? 560 : 1900, .15, .004, red ? .5 : .3); tone('sine', red ? 960 : 2260, red ? 840 : 2300, .09, .004, .35); if (red) tone('sawtooth', 82, 70, .28, .02, .5); },
   growl: (d = .6) => rec('growl', d < .5 ? .7 : 1, 1, d * 1.2, d < .5 ? 0 : 2) || voice(62, 88, 58, .7, d, 27, 480),
@@ -164,25 +193,26 @@ export const sfx = {
   tear: () => { noise('bandpass', 700, 1900, 2.4, .32, .01, .16); noise('lowpass', 1100, 240, 2, .3, .01, .14, .07); },
   snap: () => { noise('highpass', 3200, 1200, 1, .5, .001, .05); tone('sine', 240, 80, .5, .002, .08); },
   brace: k => { tone('triangle', 150 + k * 110, 190 + k * 150, .12, .03, .22); noise('lowpass', 700, 180, .8, .22, .01, .16); },
-  bash: () => { metal(.26, .55, 190); tone('sine', 140, 30, 1, .002, .4); noise('lowpass', 2400, 90, .8, 1, .002, .3); },
+  bash: () => { if (rec('bash')) return; metal(.26, .55, 190); tone('sine', 140, 30, 1, .002, .4); noise('lowpass', 2400, 90, .8, 1, .002, .3); },
   swap: () => { metal(.09, .22, 420); noise('bandpass', 1500, 500, 1.2, .22, .05, .18); tone('sine', 110, 60, .3, .01, .12); },
-  axe: () => { noise('bandpass', 170, 760, 1.1, .62, .1, .26); tone('sine', 90, 52, .3, .06, .22); },
-  gale: () => { noise('bandpass', 320, 1150, 1.5, .55, .3, .9); noise('lowpass', 600, 220, .8, .4, .2, 1); },
+  axe: () => { if (rec('whirlwind')) return; // once a turn: the whooshes overlap into one long whirl
+    noise('bandpass', 170, 760, 1.1, .62, .1, .26); tone('sine', 90, 52, .3, .06, .22); },
+  gale: () => { if (rec('whirlwind', .8, .9)) return; noise('bandpass', 320, 1150, 1.5, .55, .3, .9); noise('lowpass', 600, 220, .8, .4, .2, 1); },
   gather: () => { tone('sine', 220, 660, .09, .42, .2); noise('bandpass', 900, 2600, 2, .1, .46, .16); },
   lunge: () => { noise('bandpass', 700, 3200, 1.3, .42, .07, .3); noise('highpass', 6500, 3800, .8, .1, .05, .55); [1319, 1760, 2637].forEach((f, i) => tone('sine', f, f * .985, .045, .01, .5, .03 + i * .045)); tone('sine', 120, 62, .3, .01, .22); },
-  crit: () => { metal(.2, .5, 980); noise('highpass', 4200, 1500, .8, .6, .001, .16); tone('sine', 210, 48, .8, .002, .3); },
+  crit: () => { if (rec('crit')) return; metal(.2, .5, 980); noise('highpass', 4200, 1500, .8, .6, .001, .16); tone('sine', 210, 48, .8, .002, .3); },
   crackle: () => noise('highpass', r(3800, 6500), 2600, 1.5, .09, .001, .05),
-  inhale: () => noise('bandpass', 300, 1500, 1.6, .5, .5, .12),
+  inhale: () => rec('inhale') || noise('bandpass', 300, 1500, 1.6, .5, .5, .12),
   roar: () => { if (rec('roar')) return; voice(105, 235, 150, 1, 1.1, 31, 800); voice(210, 450, 280, .7, 1, 47, 1350); noise('bandpass', 900, 500, .7, .7, .05, .9); tone('sine', 58, 34, .8, .05, .9); },
   stun: () => { tone('sine', 3150, 3050, .13, .02, 1.9); tone('sine', 95, 40, .8, .004, .5); },
   enrage: () => { if (rec('enrage')) return; voice(75, 210, 130, 1, 2, 23, 620); voice(150, 390, 230, .7, 1.8, 41, 1100); tone('sine', 62, 30, .9, .3, 1.6); noise('lowpass', 500, 90, .8, .6, .4, 1.4); },
   yelp: () => rec('yelp') || voice(280, 420, 120, .55, .4, 24, 1200),
   die: () => { if (rec('die')) return; voice(170, 120, 38, .9, 2.2, 21, 700); },
   drink: () => [0, .14, .28].forEach(t => tone('sine', 260, 420, .16, .02, .08, t)),
-  heal: () => { [523, 659, 784, 1047].forEach((f, i) => tone('sine', f, f * 1.004, .12, .03, .8, i * .06)); noise('highpass', 5200, 8200, .8, .1, .05, .6); tone('triangle', 196, 262, .14, .06, .6); },
+  heal: () => { if (rec('healing')) return; [523, 659, 784, 1047].forEach((f, i) => tone('sine', f, f * 1.004, .12, .03, .8, i * .06)); noise('highpass', 5200, 8200, .8, .1, .05, .6); tone('triangle', 196, 262, .14, .06, .6); },
   charge: () => tone('triangle', 300, 620, .15, .02, .22),
-  death: () => { noise('lowpass', 900, 70, .8, .45, .004, .4); threeNotes(); },
-  lose: () => tone('triangle', 110, 110, .1, .8, 2.2), // a quiet octave over the held note of death()
+  death: () => { if (rec('loss', 1, 1)) return; noise('lowpass', 900, 70, .8, .45, .004, .4); threeNotes(); },
+  lose: () => BANK.loss.takes?.length || tone('triangle', 110, 110, .1, .8, 2.2), // a quiet octave over the held note of death()
   win: () => [147, 220, 294, 370, 440].forEach((f, i) => tone('triangle', f, f, .16, .5, 3, i * .16)),
   drum: v => { tone('sine', 88, 36, .4 * v, .003, .32); noise('lowpass', 420, 80, .8, .18 * v, .002, .1); },
 };

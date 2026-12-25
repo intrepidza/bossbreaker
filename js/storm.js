@@ -6,7 +6,7 @@ import { sfx } from './audio.js';
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches ? .25 : 1; // softer flashes when asked for
 export class Storm {
   constructor(g, { sky, hemi, sun, rim }) { this.g = g; this.u = sky; this.hemi = hemi; this.sun = sun; this.rim = rim; this.base = [hemi.intensity, sun.intensity, rim.intensity]; this.day = [g.scene.fog.color.clone(), sun.color.clone()]; this.night = [new T.Color(0x625c58), new T.Color(0xd9d3e6)]; this.level = 0; this.glow = 0; this.want = 0; this.pulse = []; this.next = 2.5; this.nextBolt = 6; this.rumble = []; }
-  reset() { this.level = 0; this.pulse = []; this.rumble = []; this.glow = 0; this.light(); }
+  reset() { this.level = 0; this.pulse = []; this.rumble = []; this.glow = 0; this.light(); this.g.rain?.reset(); }
   light() { // darker and colder, with more edge light so silhouettes and wind-ups stay clear
     const k = smooth(this.level), [h, s, r] = this.base; this.u.dark.value = this.level; this.u.flash.value = this.glow * CALM; this.hemi.intensity = lerp(h, h * .6, k) + this.glow * 1.05 * CALM; this.sun.intensity = lerp(s, s * .42, k); this.rim.intensity = lerp(r, r * 1.9, k) + this.glow * 2.2 * CALM; this.g.scene.fog.color.lerpColors(this.day[0], this.night[0], k); this.sun.color.lerpColors(this.day[1], this.night[1], k);
   }

@@ -34,6 +34,6 @@ export class Wind {
     const g = this.g, st = g.storm?.level || 0; wind.time += dt; const t = wind.time; // overlapping swells: long lulls, then a hard gust
     const swell = Math.max(0, Math.sin(t * .62) * .62 + Math.sin(t * 1.37 + 1.3) * .42 + Math.sin(t * 2.9) * .14), want = (.36 + swell * 1.05 + st * (.38 + swell * .3)) * CALM; wind.gust = damp(wind.gust, want, 3.2, dt);
     this.a += (Math.sin(t * .13) * .22 + .45 + st * .5 - this.a) * (1 - Math.exp(-.6 * dt)); const f = wind.gust * 1.5; wind.x = Math.cos(this.a) * f; wind.z = Math.sin(this.a) * f; wind.uni.t.value = t; wind.uni.w.value.set(wind.x, 0, wind.z);
-    this.off.x += wind.x * 6.8 * dt; this.off.y += wind.z * 6.8 * dt; this.u.amt.value = clamp((wind.gust - .1) * .95, 0, 1.35); this.u.tint.value.setScalar(lerp(1, .52, st)); this.u.c.value.copy(g.player.pos); audio.wind(wind.gust);
+    this.off.x += wind.x * 6.8 * dt; this.off.y += wind.z * 6.8 * dt; this.u.amt.value = clamp((wind.gust - .1) * .95, 0, 1.35) * (1 - .85 * (g.rain?.wet || 0)); /* rain lays the dust */ this.u.tint.value.setScalar(lerp(1, .52, st)); this.u.c.value.copy(g.player.pos); audio.wind(wind.gust);
   }
 }
