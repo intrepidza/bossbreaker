@@ -7,6 +7,7 @@ import { makeSkull, detailFace, makeTree, detailKnight, makeRibcage, makeBoneLit
 import { ground, cuts, cuttable } from './ground.js';
 import { FLOOR, SCALE, detailFloor } from './floor.js';
 import { EARS, makeEars } from './ears.js';
+import { MOUTH, makeMouth } from './mouth.js';
 import { PILLAR, stoneMats, dressStone } from './pillar.js';
 
 const std = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: .8, ...o });
@@ -145,21 +146,21 @@ export function makeGnoll(scene) {
   // neck + head
   const H = rig.neck; add(H, cyl(.2, .3, .4), hide, 0, -.08, -.08, .5); add(H, sph(.235), hide, 0, .1, .06, 0, 0, 0, [1, .92, 1.1]);
   mats.push(fur(H, { n: 330, e: [.24, .22, .26], at: [0, .1, .04], len: .15, color: FUR, spots: .4, comb: [0, -.3, -1], keep: n => n.z < .55 }), fur(H, { n: 230, e: [.2, .3, .28], at: [0, .06, -.05], len: .42, w: .05, color: 0x3a2417, comb: [0, -.1, -1], lift: 1, keep: n => n.z < .1 && Math.abs(n.x) < .6 && n.y > -.4, k: 60 }));
-  const snout = add(H, cyl(.095, .155, .36, 9), muzzle, 0, .05, .4, Math.PI / 2 + .12, 0, 0, [1, 1, .8]); add(H, sph(.062), std(0x0d0909, { roughness: .3 }), 0, .07, .58, 0, 0, 0, [1.1, .8, .8]);
+  const first = MOUTH === 'old'; if (first) add(H, cyl(.095, .155, .36, 9), muzzle, 0, .05, .4, Math.PI / 2 + .12, 0, 0, [1, 1, .8]); add(H, sph(.062), std(0x0d0909, { roughness: .3 }), 0, .07, .58, 0, 0, 0, [1.1, .8, .8]);
   const ear = [], eyes = [];
   for (const s of [1, -1]) {
     if (EARS === 'old') { const e1 = add(H, new T.ConeGeometry(.095, .3, 6), hide, s * .19, .33, -.02, -.25, 0, -s * .45, [1, 1, .5]); const e2 = add(H, new T.ConeGeometry(.055, .2, 6), gum, s * .19, .32, .015, -.2, 0, -s * .45, [1, 1, .4]); e1.userData.noCut = true; if (s < 0) ear.push(e1, e2); }
-    for (let i = 0; i < 4; i++) add(H, new T.ConeGeometry(.018, i ? .065 : .13, 5), bone, s * (.07 + i * .012), -.035 + i * .004, .54 - i * .07, Math.PI);
+    if (first) for (let i = 0; i < 4; i++) add(H, new T.ConeGeometry(.018, i ? .065 : .13, 5), bone, s * (.07 + i * .012), -.035 + i * .004, .54 - i * .07, Math.PI);
   }
   const eyeMat = new T.MeshBasicMaterial({ color: 0xffb347 }); for (const s of [1, -1]) { const e = add(H, sph(.034), eyeMat, s * .1, .155, .275); e.castShadow = false; eyes.push(e); }
-  detailFace(H, rig.jaw, { hide, muzzle, gum, bone, eyes, rings: EARS === 'old' });
+  detailFace(H, rig.jaw, { hide, muzzle, gum, bone, eyes, rings: EARS === 'old', maw: first });
   const fine = EARS === 'old' ? null : makeEars(H, fur, { hide, gold: std(0xa8843c, { metalness: .85, roughness: .38 }) }); if (fine) mats.push(...fine.mats);
   const raw = std(0x6e0f0d, { roughness: .3 }), socket = add(H, sph(.04), std(0x1a0304, { roughness: .4 }), .1, .155, .268); socket.visible = false;
   // torn-open flank, hidden until it is badly hurt
   const ribs = new T.Group(); ribs.position.set(.4, .02, .2); ribs.rotation.y = 1.05; rig.chest.add(ribs); ribs.visible = false; add(ribs, sph(.2), raw, 0, 0, 0, 0, 0, 0, [1.05, 1.25, .42]); add(ribs, sph(.13), std(0x250405, { roughness: .35 }), 0, 0, .05, 0, 0, 0, [1.1, 1.3, .36]);
   for (let i = 0; i < 4; i++) add(ribs, new T.TorusGeometry(.17, .021, 6, 12, 2.3), bone, 0, .15 - i * .1, -.055, Math.PI / 2, 0, .42 + (i % 2) * .08);
-  rig.jaw.position.set(0, -.04, .16); add(rig.jaw, box(.15, .05, .34), muzzle, 0, -.04, .17); add(rig.jaw, box(.09, .02, .28), gum, 0, -.008, .17);
-  for (const s of [1, -1]) for (let i = 0; i < 4; i++) add(rig.jaw, new T.ConeGeometry(.016, i ? .06 : .11, 5), bone, s * .058, .015, .31 - i * .07);
+  rig.jaw.position.set(0, -.04, .16); if (first) { add(rig.jaw, box(.15, .05, .34), muzzle, 0, -.04, .17); add(rig.jaw, box(.09, .02, .28), gum, 0, -.008, .17); } const maw = first ? null : makeMouth(H, rig.jaw);
+  if (first) for (const s of [1, -1]) for (let i = 0; i < 4; i++) add(rig.jaw, new T.ConeGeometry(.016, i ? .06 : .11, 5), bone, s * .058, .015, .31 - i * .07);
   mats.push(fur(rig.jaw, { n: 60, e: [.09, .05, .17], at: [0, -.05, .14], len: .14, color: 0x5a3c22, comb: [0, -1, -.4], keep: n => n.y < 0 }));
   // limbs
   const claws = [], broken = [], fingers = [], toes = [], nail = std(0x1c1714, { roughness: .35 });
@@ -185,7 +186,7 @@ export function makeGnoll(scene) {
   mats.push(hide, skin); for (const m of new Set(mats)) { m.emissive = new T.Color(0xff3010); m.emissiveIntensity = 0; }
   const o3 = (p, x, y, z) => { const o = new T.Object3D(); o.position.set(x, y, z); p.add(o); return o; };
   const L = rig.side[0], R = rig.side[1];
-  return { rig, eyeMat, claws, fingers, toes, skins: [hide, muzzle, skin], ears: fine?.ears, injury: { ear, lop: fine?.ears[1], eye: eyes[0], socket, ribs, claws: broken }, stains: new Stains([rig.root]), tail, furMats: [...new Set(mats)],
+  return { rig, eyeMat, claws, fingers, toes, skins: [hide, muzzle, skin], ears: fine?.ears, maw, injury: { ear, lop: fine?.ears[1], eye: eyes[0], socket, ribs, claws: broken }, stains: new Stains([rig.root]), tail, furMats: [...new Set(mats)],
     palm: [o3(L.hand, 0, .02, 0), o3(R.hand, 0, .02, 0)], tips: [o3(L.hand, 0, .46, .12), o3(R.hand, 0, .46, .12)], mouth: o3(H, 0, 0, .5), eyes: o3(H, 0, .16, .3), skull: o3(H, 0, .05, 0),
     // [objA, offset, objB, offset, radius]
     caps: [[rig.hips, V(0, 0, 0), rig.chest, V(0, .3, 0), .5], [H, V(0, .08, 0), H, V(0, .03, .45), .26], ...[L, R].flatMap(f => [[f.ua, V(), f.fa, V(), .19], [f.fa, V(), f.hand, V(), .16], [f.th, V(), f.sh, V(), .22], [f.sh, V(), f.mt, V(), .14]])] };

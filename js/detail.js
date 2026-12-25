@@ -35,7 +35,7 @@ export function makeSkull(seed = 0, fine = 1) { // fine: rounder, for close-ups
 }
 
 // ---------- Skarn's face; H is the neck group (snout along +Z), J the jaw ----------
-export function detailFace(H, J, { hide, muzzle, gum, bone, eyes, rings }) {
+export function detailFace(H, J, { hide, muzzle, gum, bone, eyes, rings, maw = true }) {
   const M = (color, roughness = .7, o = {}) => new T.MeshStandardMaterial({ color, roughness, ...o }), dark = M(0x0b0707, .35), lip = M(0x1d1210, .4), tongue = M(0x9c3b3f, .3), ridge = M(0x2a1b13, .9), wire = M(0x17100c, .6), gold = M(0xb08a3a, .35, { metalness: .8 }), g = new T.Group(), j = new T.Group();
   for (const s of [1, -1]) {
     // heavy knotted brow over a sunken socket
@@ -46,14 +46,14 @@ export function detailFace(H, J, { hide, muzzle, gum, bone, eyes, rings }) {
     for (let i = 0; i < 2; i++) rod(g, V(s * (.02 + i * .02), .2, .262), V(s * (.028 + i * .024), .262, .215), .009, .005, ridge); // frown
     put(g, sph(.015), M(0x000000, 1), s * .028, .062, .628, 0, s * .5, 0, [.8, .95, .9]); put(g, new T.TorusGeometry(.022, .008, 5, 10), lip, s * .029, .064, .624, 0, s * .55, 0); // nostril
     // lips drawn back off pink gums
-    const L = [V(s * .05, -.012, .585), V(s * .088, .002, .52), V(s * .104, .004, .44), V(s * .126, -.004, .35), V(s * .148, -.03, .26)]; for (let i = 0; i < 4; i++) { rod(g, L[i], L[i + 1], .016, .017, lip, 6); rod(g, L[i].clone().add(V(-s * .012, -.018, 0)), L[i + 1].clone().add(V(-s * .012, -.018, 0)), .014, .015, gum, 6); }
-    put(g, cone(.0125, .05), bone, s * .018, -.035, .583, Math.PI - .1); put(g, cone(.012, .045), bone, s * .043, -.034, .57, Math.PI - .1); for (let i = 0; i < 3; i++) put(g, cone(.02, .045, 4), bone, s * (.112 + i * .008), -.035, .33 - i * .042, Math.PI, .4);
+    if (maw) { const L = [V(s * .05, -.012, .585), V(s * .088, .002, .52), V(s * .104, .004, .44), V(s * .126, -.004, .35), V(s * .148, -.03, .26)]; for (let i = 0; i < 4; i++) { rod(g, L[i], L[i + 1], .016, .017, lip, 6); rod(g, L[i].clone().add(V(-s * .012, -.018, 0)), L[i + 1].clone().add(V(-s * .012, -.018, 0)), .014, .015, gum, 6); }
+    put(g, cone(.0125, .05), bone, s * .018, -.035, .583, Math.PI - .1); put(g, cone(.012, .045), bone, s * .043, -.034, .57, Math.PI - .1); for (let i = 0; i < 3; i++) put(g, cone(.02, .045, 4), bone, s * (.112 + i * .008), -.035, .33 - i * .042, Math.PI, .4); }
     for (let i = 0; i < 6; i++) { const y = .055 - (i % 3) * .024, z = .5 - (i / 3 | 0) * .055; put(g, sph(.0065, 5, 4), dark, s * .098, y, z); const a = V(s * .098, y, z); rod(g, a, a.clone().add(V(s * (.15 + .03 * (i % 2)), .03 - (i % 3) * .035, -.07)), .0034, .0008, wire, 3); } // whiskers
-    const K = [V(s * .052, .012, .325), V(s * .07, .012, .22), V(s * .074, .016, .1), V(s * .07, .03, .01)]; for (let i = 0; i < 3; i++) { rod(j, K[i], K[i + 1], .015, .016, lip, 6); rod(j, K[i].clone().add(V(-s * .012, .008, 0)), K[i + 1].clone().add(V(-s * .012, .008, 0)), .0125, .0125, gum, 6); }
-    put(j, cone(.01, .036), bone, s * .014, .022, .335); put(j, cone(.01, .034), bone, s * .036, .022, .328); for (let i = 0; i < 2; i++) put(j, cone(.018, .04, 4), bone, s * .062, .034, .08 - i * .04, 0, .4);
+    if (maw) { const K = [V(s * .052, .012, .325), V(s * .07, .012, .22), V(s * .074, .016, .1), V(s * .07, .03, .01)]; for (let i = 0; i < 3; i++) { rod(j, K[i], K[i + 1], .015, .016, lip, 6); rod(j, K[i].clone().add(V(-s * .012, .008, 0)), K[i + 1].clone().add(V(-s * .012, .008, 0)), .0125, .0125, gum, 6); }
+    put(j, cone(.01, .036), bone, s * .014, .022, .335); put(j, cone(.01, .034), bone, s * .036, .022, .328); for (let i = 0; i < 2; i++) put(j, cone(.018, .04, 4), bone, s * .062, .034, .08 - i * .04, 0, .4); }
   }
   rod(g, V(0, .055, .645), V(0, .0, .61), .005, .004, dark, 4); rod(g, V(0, .16, .27), V(0, .098, .56), .028, .018, muzzle, 6); // split nose, bridge
-  put(j, sph(.045), tongue, 0, .012, .1, 0, 0, 0, [1, .42, 1.7]); put(j, sph(.04), tongue, .004, .016, .19, .1, 0, 0, [1, .38, 1.7]); put(j, sph(.032), tongue, .012, .008, .28, .35, 0, -.1, [1, .36, 1.5]); rod(j, V(0, .031, .06), V(.012, .021, .3), .004, .003, gum, 4); put(j, sph(.05), muzzle, 0, -.055, .3, 0, 0, 0, [1.1, .6, .9]);
+  if (maw) { put(j, sph(.045), tongue, 0, .012, .1, 0, 0, 0, [1, .42, 1.7]); put(j, sph(.04), tongue, .004, .016, .19, .1, 0, 0, [1, .38, 1.7]); put(j, sph(.032), tongue, .012, .008, .28, .35, 0, -.1, [1, .36, 1.5]); rod(j, V(0, .031, .06), V(.012, .021, .3), .004, .003, gum, 4); put(j, sph(.05), muzzle, 0, -.055, .3, 0, 0, 0, [1.1, .6, .9]); }
   if (rings !== false) put(g, new T.TorusGeometry(.032, .006, 6, 14), gold, .262, .37, .0, .2, .9, 0); if (rings !== false) put(g, new T.TorusGeometry(.024, .005, 6, 12), gold, .235, .31, .01, .2, .9, 0); // rings through the good ear
   H.add(bake(g)); J.add(bake(j));
   for (const e of eyes) { const p = new T.Mesh(sph(.017, 8, 6), new T.MeshBasicMaterial({ color: 0x090403 })); p.position.set(0, 0, .024); p.scale.set(.34, 1, .72); e.add(p); } // slit pupils hide with the eye when it is lost

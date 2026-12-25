@@ -7,7 +7,7 @@ import { detailHyena } from './detail.js';
 import { sfx } from './audio.js';
 import { ground } from './ground.js';
 
-export const PUP_HP = 55; // each attack takes off its own damage
+export const PUP_HP = 52; // each attack takes off its own damage
 const TELL = .62, LEAP = .42, BITE = 7, BLEED = 4; // wind-up; airtime; bite damage; bleed seconds
 const a = V(), b = V(), c = V(), d = V(), e = V(), pole = V(), m4 = new T.Matrix4();
 class Hyena {
