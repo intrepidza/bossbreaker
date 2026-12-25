@@ -285,7 +285,7 @@ export class Boss {
   }
   slam(fw, r, dmg, wave, pow = 1) {
     fw *= this.rig.S; r *= this.rig.S;
-    const c = this.fwd(fw), x = c.x, z = c.z, g = this.g; sfx.slam(); g.shake(1.1 * pow); g.stop(.05); g.fx.rocks(x, z, 22 * pow | 0, 6.5); g.fx.dust(x, z, 26, 5, .8, .5);
+    const c = this.fwd(fw), x = c.x, z = c.z, g = this.g; sfx.slam(); g.shake(1.1 * pow); g.stop(.05); g.fx.smash(x, z, r * .8, clamp(pow, .8, 1.5), (a, b) => Math.hypot(a, b) < 20 && !g.vents.list.some(q => q.inside(V(a, 0, b), .45)));
     const res = this.area(fw, r, { dmg, kind: 'heavy' }); if (res === 'parry') this.addPosture(26);
     const W = { R: 10.5, dmg: 15, h: .7, ...wave };
     if (wave) this.quake(x, z, { r0: r + .3, v: 10.5, rim: true, ...W }); // it starts at the edge of the slam, so whoever dodged that inside the circle is not caught twice

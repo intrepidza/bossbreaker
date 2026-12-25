@@ -130,6 +130,8 @@ for (const e of ['pointerdown', 'click', 'keydown']) addEventListener(e, wake, t
 const idle = () => g.mode === 'title' && $('title').classList.contains('idle');
 function reveal() { audio.init(); audio.volume(opt.vol); tune(); $('title').classList.remove('idle'); }
 addEventListener('click', e => { if (idle()) { e.preventDefault(); e.stopPropagation(); reveal(); } }, true);
+// practice is tucked away: the ~ key shows or hides its button on the title screen (on the opening view it opens the menu as well)
+addEventListener('keydown', e => { if (g.mode !== 'title' || $('title').hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !(e.code === 'Backquote' || e.key === '~')) return; const b = $('goprac'); b.hidden = !b.hidden; }, true);
 addEventListener('keydown', e => { if (!idle() || e.repeat || e.ctrlKey || e.altKey || e.metaKey || /^(Tab|Escape|Shift|Control|Alt|Meta|F\d*|f|CapsLock)/.test(e.key)) return; e.preventDefault(); e.stopPropagation(); reveal(); addEventListener('keyup', () => setTimeout(() => g.mode === 'title' && $('go').focus({ preventScroll: true })), { once: true }); }, true); // the focus waits for the key to come up, so one press can't also start the fight
 document.addEventListener('visibilitychange', () => { if (g.mode === 'title') audio.suspend(document.hidden); });
 const musicLabel = () => { $('music').textContent = `Music: ${opt.music ? 'on' : 'off'}`; }; musicLabel();
@@ -214,6 +216,6 @@ function frame(now) {
   advance(dt); draw(dt);
 }
 // compile effect shaders now, so the first slam or lightning strike does not hitch
-{ const o = V(0, -50, 0), f = () => o; g.fx.decal(f, 1, .01); g.fx.ring(0, 0, { r0: .1, R: .2, v: 1 }); g.fx.bolt(f, () => V(0, -51, 0), { t: .01 }); g.fx.drawBolt(g.fx.bolts[0], cam); renderer.compile(scene, cam); g.fx.clear(); g.mode = 'play'; camera(.016); renderer.render(scene, cam); g.mode = 'title'; } // one hidden frame of the ring, so the first fight starts without a hitch
+{ const o = V(0, -50, 0), f = () => o; g.fx.decal(f, 1, .01); g.fx.ring(0, 0, { r0: .1, R: .2, v: 1 }); g.fx.craters.add(0, 0, 1); g.fx.bolt(f, () => V(0, -51, 0), { t: .01 }); g.fx.drawBolt(g.fx.bolts[0], cam); renderer.compile(scene, cam); g.fx.clear(); g.mode = 'play'; camera(.016); renderer.render(scene, cam); g.fx.wash(); g.mode = 'title'; } // one hidden frame of the ring, so the first fight starts without a hitch
 requestAnimationFrame(frame); $('load').remove();
 window.game = { title, g, P, B, BC, start, advance, draw, view, opt, cam, renderer, scene, step };

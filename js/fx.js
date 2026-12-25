@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { V, rnd, clamp, lerp } from './rig.js';
 import { Splats } from './blood.js';
+import { Craters } from './crater.js';
 import { sfx } from './audio.js';
 
 export class Trail { // ribbon between two points, sampled every physics substep so arcs stay round
@@ -29,10 +30,10 @@ export class FX {
     const m = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u = { h: { value: 800 } }, vertexShader: 'attribute vec4 col; attribute float sz; varying vec4 c; uniform float h; void main(){ c=col; vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=sz*h/max(.3,-p.z); }', fragmentShader: 'varying vec4 c; void main(){ float d=length(gl_PointCoord-.5)*2.; float a=c.a*smoothstep(1.,.25,d); if(a<.01)discard; gl_FragColor=vec4(c.rgb,a); }' }));
     m.frustumCulled = false; scene.add(m);
     // bouncing rubble
-    this.D = Array.from({ length: 90 }, () => ({ l: 0, p: V(), v: V(), r: new T.Euler(), w: V(), s: 0 })); this.di = 0; this.dm = new T.InstancedMesh(new T.DodecahedronGeometry(1, 0), new T.MeshStandardMaterial({ color: 0x7d7468, flatShading: true }), 90); this.dm.castShadow = true; this.dm.frustumCulled = false; scene.add(this.dm);
+    this.D = Array.from({ length: 260 }, () => ({ l: 0, p: V(), v: V(), r: new T.Euler(), w: V(), s: 0, k: V(1, 1, 1) })); this.di = 0; this.dm = new T.InstancedMesh(new T.DodecahedronGeometry(1, 0), new T.MeshStandardMaterial({ color: 0x6b6357, flatShading: true }), 260); this.dm.castShadow = true; this.dm.frustumCulled = false; scene.add(this.dm);
     this.rings = []; this.decals = []; this.o = new T.Object3D(); this.flashes = [];
     this.light = new T.PointLight(0xffa040, 0, 9); scene.add(this.light);
-    this.splats = new Splats(scene); this.scraps = []; this.gushes = []; this.late = []; this.bolts = []; this.boltLight = new T.PointLight(0x4a9cff, 0, 16); scene.add(this.boltLight);
+    this.craters = new Craters(scene); this.splats = new Splats(scene); this.scraps = []; this.gushes = []; this.late = []; this.bolts = []; this.boltLight = new T.PointLight(0x4a9cff, 0, 16); scene.add(this.boltLight);
   }
   p(x, y, z, vx, vy, vz, o) { const q = this.P[this.i = (this.i + 1) % this.N]; Object.assign(q, { x, y, z, vx, vy, vz, l: o.l, L: o.l, s: o.s, s1: o.s1 ?? o.s, c: o.c, a: o.a ?? 1, g: o.g ?? 0, d: o.d ?? 0, b: o.b, bl: o.bl }); }
   sparks(at, n = 26, c = [1, .75, .35], sp = 7) { for (let i = 0; i < n; i++) { const a = rnd(6.28), e = rnd(-.4, 1), v = rnd(.25, 1) * sp; this.p(at.x, at.y, at.z, Math.cos(a) * v, e * v, Math.sin(a) * v, { l: rnd(.15, .5), s: rnd(.025, .06), s1: .01, c, g: 14, d: 1.5, b: 1 }); } this.p(at.x, at.y, at.z, 0, 0, 0, { l: .09, s: .9, s1: .3, c: [1, .93, .8], a: .85 }); this.light.color.setRGB(...c); this.light.position.copy(at); this.light.intensity = 26; }
@@ -71,7 +72,17 @@ export class FX {
   }
   updateBolts(dt, cam) { this.boltLight.intensity *= Math.exp(-7 * dt); this.bolts = this.bolts.filter(b => { b.t += dt; if (b.t >= b.T) { this.scene.remove(b.m); b.m.geometry.dispose(); return false; } if (b.t >= b.next) { this.drawBolt(b, cam); b.next = b.t + b.hold; } return true; }); }
   dust(x, z, n = 8, sp = 1.5, s = .5, a = .35) { for (let i = 0; i < n; i++) { const k = rnd(6.28), v = rnd(.3, 1) * sp; this.p(x + Math.cos(k) * .15, rnd(.05, .2), z + Math.sin(k) * .15, Math.cos(k) * v, rnd(.2, .9), Math.sin(k) * v, { l: rnd(.4, 1.1), s: s * .5, s1: s * rnd(1.3, 2.2), c: [.5, .45, .38], a, d: 2.6 }); } }
-  rocks(x, z, n = 16, pow = 6) { for (let i = 0; i < n; i++) { const d = this.D[this.di = (this.di + 1) % 90], a = rnd(6.28), v = rnd(.2, .8) * pow; d.l = rnd(1.5, 2.6); d.p.set(x + Math.cos(a) * .6, .1, z + Math.sin(a) * .6); d.v.set(Math.cos(a) * v, rnd(.5, 1.2) * pow, Math.sin(a) * v); d.w.set(rnd(-14, 14), rnd(-14, 14), rnd(-14, 14)); d.s = rnd(.04, .15); } }
+  // the floor bursts: a crater, slabs of paving and rubble thrown high, a skirt and a column of dust. Big pieces come to rest and lie about for a while.
+  smash(x, z, R, pow = 1, keep) {
+    this.craters.add(x, z, R, keep);
+    const chunk = (s, out, up, l) => { const d = this.D[this.di = (this.di + 1) % this.D.length], a = rnd(6.28), r = R * rnd(.15, .85); d.l = l; d.big = s > .11; d.rest = false; d.p.set(x + Math.cos(a) * r, .15, z + Math.sin(a) * r); d.v.set(Math.cos(a) * out, up, Math.sin(a) * out); d.w.set(rnd(-11, 11), rnd(-11, 11), rnd(-11, 11)); d.s = s; d.k.set(rnd(.8, 1.3), d.big ? rnd(.4, .75) : rnd(.6, 1), rnd(.7, 1.1)); };
+    for (let i = 0; i < 15 * pow; i++) chunk(rnd(.12, .3) * Math.sqrt(R / 2), rnd(1.2, 5.5), rnd(5, 10.5) * Math.sqrt(pow), rnd(9, 15));
+    for (let i = 0; i < 38 * pow; i++) chunk(rnd(.03, .1), rnd(1, 7.5), rnd(3.5, 12) * Math.sqrt(pow), rnd(2, 5));
+    for (let i = 0; i < 34; i++) { const a = i / 34 * 6.28 + rnd(-.1, .1), v = rnd(5, 9) * Math.sqrt(R / 2); this.p(x + Math.cos(a) * R * .5, rnd(.1, .3), z + Math.sin(a) * R * .5, Math.cos(a) * v, rnd(.3, 1.4), Math.sin(a) * v, { l: rnd(.5, .95), s: .45, s1: rnd(1, 1.7), c: [.5, .44, .36], a: .42, d: 3.2 }); }
+    for (let i = 0; i < 22; i++) { const a = rnd(6.28), r = Math.sqrt(Math.random()) * R * .6; this.p(x + Math.cos(a) * r, .2, z + Math.sin(a) * r, Math.cos(a) * rnd(.2, 1.2), rnd(3, 9), Math.sin(a) * rnd(.2, 1.2), { l: rnd(.4, .8), s: .3, s1: rnd(.8, 1.4), c: [.42, .36, .29], a: .45, d: 3 }); }
+    for (let i = 0; i < 60; i++) { const a = rnd(6.28), v = rnd(1, 7); this.p(x, .2, z, Math.cos(a) * v, rnd(3, 11), Math.sin(a) * v, { l: rnd(.6, 1.3), s: rnd(.03, .07), c: [.3, .25, .2], g: 16, d: .3 }); } // grit
+  }
+  rocks(x, z, n = 16, pow = 6) { for (let i = 0; i < n; i++) { const d = this.D[this.di = (this.di + 1) % this.D.length], a = rnd(6.28), v = rnd(.2, .8) * pow; d.l = rnd(1.5, 2.6); d.p.set(x + Math.cos(a) * .6, .1, z + Math.sin(a) * .6); d.v.set(Math.cos(a) * v, rnd(.5, 1.2) * pow, Math.sin(a) * v); d.w.set(rnd(-14, 14), rnd(-14, 14), rnd(-14, 14)); d.s = rnd(.04, .15); d.k.set(1, 1, 1); d.big = d.rest = false; } }
   // ground warning that fills as the blow approaches
   decal(getPos, r, t) {
     const m = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0 }, f: { value: 1 } }, vertexShader: 'varying vec2 v; void main(){ v=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -102,7 +113,8 @@ export class FX {
     for (let i = 0; i < this.N; i++) { const q = this.P[i]; if (q.l <= 0) { this.sz[i] = 0; this.col[i * 4 + 3] = 0; continue; } q.l -= h; const e = Math.exp(-q.d * h); q.vx *= e; q.vz *= e; q.vy = q.vy * e - q.g * h; q.x += q.vx * h; q.y += q.vy * h; q.z += q.vz * h; if (q.y < .03) { q.y = .03; if (q.bl) { q.l = 0; if (Math.random() < .4) this.splats.add(q.x, q.z, q.s * rnd(2, 5), { yaw: Math.atan2(q.vx, q.vz), stretch: 1 + Math.min(1.6, Math.hypot(q.vx, q.vz) * .3), t: .06 }); continue; } if (q.b) q.vy *= -.45; else if (q.g) { q.vx = q.vz = q.vy = 0; } }
       const k = clamp(q.l / q.L); this.pos[i * 3] = q.x; this.pos[i * 3 + 1] = q.y; this.pos[i * 3 + 2] = q.z; this.col.set([q.c[0], q.c[1], q.c[2], q.a * Math.min(1, k * 2)], i * 4); this.sz[i] = lerp(q.s1, q.s, k); }
     for (const k of ['position', 'col', 'sz']) this.g.attributes[k].needsUpdate = true;
-    this.D.forEach((d, i) => { if (d.l > 0) { d.l -= h; d.v.y -= 20 * h; d.p.addScaledVector(d.v, h); if (d.p.y < d.s * .7) { d.p.y = d.s * .7; d.v.y *= -.38; d.v.x *= .6; d.v.z *= .6; d.w.multiplyScalar(.55); } d.r.x += d.w.x * h; d.r.y += d.w.y * h; d.r.z += d.w.z * h; } this.o.position.copy(d.p); this.o.rotation.copy(d.r); this.o.scale.setScalar(d.l > 0 ? d.s * Math.min(1, d.l * 3) : 0); this.o.updateMatrix(); this.dm.setMatrixAt(i, this.o.matrix); }); this.dm.instanceMatrix.needsUpdate = true;
+    this.craters.update(h);
+    this.D.forEach((d, i) => { if (d.l > 0) { d.l -= h; if (d.rest) { /* lies where it fell */ } else { d.v.y -= 20 * h; d.p.addScaledVector(d.v, h); const low = d.s * d.k.y * .6; if (d.p.y < low) { d.p.y = low; if (d.big && d.v.y < -3) { this.dust(d.p.x, d.p.z, 3, 1.6, .35, .35); } if (d.big && Math.abs(d.v.y) < 1.6) { d.rest = true; d.r.x = Math.round(d.r.x / Math.PI) * Math.PI + rnd(-.12, .12); d.r.z = Math.round(d.r.z / Math.PI) * Math.PI + rnd(-.12, .12); } d.v.y *= -.38; d.v.x *= .6; d.v.z *= .6; d.w.multiplyScalar(.55); } if (!d.rest) { d.r.x += d.w.x * h; d.r.y += d.w.y * h; d.r.z += d.w.z * h; } } } this.o.position.copy(d.p); this.o.rotation.copy(d.r); this.o.scale.copy(d.k).multiplyScalar(d.l > 0 ? d.s * Math.min(1, d.l * 3) : 0); this.o.updateMatrix(); this.dm.setMatrixAt(i, this.o.matrix); }); this.dm.instanceMatrix.needsUpdate = true;
   }
   clear() { for (const d of this.decals) d.dead = true; for (const r of this.rings) { r.done = true; } }
   // a piece of armour breaks off, bounces and stays where it lands
@@ -111,5 +123,5 @@ export class FX {
     for (const m of meshes) { const q = new T.Mesh(m.geometry.clone(), m.material); q.applyMatrix4(m.matrixWorld); q.position.sub(c); q.castShadow = true; g.add(q); m.visible = false; }
     this.scraps.push({ g, v: V((dir.x * 3 + rnd(-1.5, 1.5)) * pow, up, (dir.z * 3 + rnd(-1.5, 1.5)) * pow), y: rest, w: V(rnd(-11, 11), rnd(-11, 11), rnd(-11, 11)), rest: false });
   }
-  wash() { for (const s of this.scraps) { this.scene.remove(s.g); s.g.children.forEach(m => m.geometry.dispose()); } this.scraps = []; this.splats.clear(); for (const b of this.bolts) b.t = b.T; this.boltLight.intensity = 0; this.gushes = []; this.late = []; for (const q of this.P) q.l = 0; }
+  wash() { for (const s of this.scraps) { this.scene.remove(s.g); s.g.children.forEach(m => m.geometry.dispose()); } this.scraps = []; this.splats.clear(); for (const b of this.bolts) b.t = b.T; this.boltLight.intensity = 0; this.gushes = []; this.late = []; this.craters.wash(); for (const d of this.D) d.l = 0; for (const q of this.P) q.l = 0; }
 }
