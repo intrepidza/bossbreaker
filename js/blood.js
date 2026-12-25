@@ -91,7 +91,7 @@ export class Splats {
       m.receiveShadow = true; m.frustumCulled = false; m.count = 0; for (let k = 0; k < per; k++) m.setColorAt(k, FULL); scene.add(m); return { m, n: 0, s: [] };
     });
   }
-  set(K, i, s, f) { const o = this.o; o.position.set(s.x, .014 + s.y, s.z); o.quaternion.setFromAxisAngle(UP, s.a); if (s.y < -.01) { o.position.y += .03; o.quaternion.premultiply(sq.setFromUnitVectors(UP, ground.tilt(s.x, s.z, sn).lerp(UP, .35).normalize())); } o.scale.set(s.w * f, 1, s.l * f); o.updateMatrix(); K.m.setMatrixAt(i, o.matrix); K.m.instanceMatrix.needsUpdate = true; K.m.setColorAt(i, s.y < -.01 ? DIM : FULL); K.m.instanceColor.needsUpdate = true; }
+  set(K, i, s, f) { const o = this.o; o.position.set(s.x, .014 + s.y + (this.lift || 0), s.z); o.quaternion.setFromAxisAngle(UP, s.a); if (s.y < -.01) { o.position.y += .03; o.quaternion.premultiply(sq.setFromUnitVectors(UP, ground.tilt(s.x, s.z, sn).lerp(UP, .35).normalize())); } o.scale.set(s.w * f, 1, s.l * f); o.updateMatrix(); K.m.setMatrixAt(i, o.matrix); K.m.instanceMatrix.needsUpdate = true; K.m.setColorAt(i, s.y < -.01 ? DIM : FULL); K.m.instanceColor.needsUpdate = true; }
   // yaw + stretch turn a blot into a directional streak; t = seconds to spread
   add(x, z, size, { yaw, stretch = 1, t = .1, pool = false } = {}) {
     if (Math.hypot(x, z) > 23) return; const K = this.k[pool ? 3 : Math.random() * 3 | 0], i = K.n++ % this.per, y = ground.at(x, z), fit = y < -.01 ? Math.min(1, .65 / size) : 1, s = { x, z, y, a: yaw ?? rnd(6.28), w: size * fit, l: size * fit * Math.min(stretch, y < -.01 ? 1.4 : 9) }; K.s[i] = s;

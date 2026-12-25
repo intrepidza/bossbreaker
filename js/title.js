@@ -4,6 +4,7 @@ import { V, rnd, clamp, damp } from './rig.js';
 import { Stains } from './blood.js';
 import { makeSkull } from './detail.js';
 import { sculptSkull } from './skull.js';
+import { makeCrown } from './crown.js';
 
 const SKULL = 'new'; // the skull on the title screen: 'new' (sculpted) or 'old' (the first one)
 
@@ -14,6 +15,7 @@ export class Title {
     const copy = src => { const c = src.clone(true), drop = []; c.traverse(m => { if (!m.isMesh) return; if (!m.material.isMeshStandardMaterial) { drop.push(m); return; } m.geometry = m.geometry.clone(); if (!mats.has(m.material)) mats.set(m.material, m.material.clone()); m.material = mats.get(m.material); m.visible = m.castShadow = m.receiveShadow = true; }); drop.forEach(m => m.removeFromParent()); c.visible = true; c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); c.scale.setScalar(1); const g = new T.Group(); g.add(c); root.add(g); return g; };
     const lay = (g, tilt, mid, x, y, z, k) => { g.rotation.set(0, Math.PI / 2, tilt, 'ZYX'); g.scale.setScalar(k); g.position.set(x + Math.sin(tilt) * mid * k, y - Math.cos(tilt) * mid * k, z); };
     const axe = copy(P.axe), sword = copy(P.sword), shield = copy(P.shield), skull = copy(SKULL === 'old' ? makeSkull(3, 2.4) : sculptSkull()); lay(axe, .82, .2, 0, .06, -.2, 1.02); lay(sword, -.86, .42, .02, .05, -.1, 1.5); shield.scale.setScalar(1.36); shield.position.set(0, .06, .02); shield.rotation.set(-.04, 0, 0); this.skull = skull; skull.scale.setScalar(3.15); skull.position.set(0, -.27, .34); skull.rotation.set(.1, -.1, .03);
+    const crown = makeCrown(.0735, .098); crown.position.set(.004, .047, -.013); crown.rotation.set(-.05, .12, -.25, 'ZYX'); skull.add(crown); // slipped over to the right
     root.updateMatrixWorld(true); const st = this.st = new Stains([root]), soak = (o, x, y, z, r, a) => st.splash(o.children[0].localToWorld(V(x, y, z)), r, a);
     for (const [y, r] of [[.95, .5], [.7, .42], [.42, .28]]) soak(sword, 0, y, 0, r, .9); for (const z of [.36, .2, -.32, -.16]) soak(axe, 0, .8 + rnd(-.12, .12), z, .34, .95); soak(axe, 0, .25, 0, .25, .5);
     for (const [x, y, r, a] of [[-.17, .24, .3, .95], [.2, .05, .24, .8], [.12, .3, .16, .7], [-.2, -.12, .22, .8]]) soak(shield, x, y, .05, r, a); this.bloody(st);

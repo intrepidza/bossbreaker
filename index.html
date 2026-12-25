@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<title>Boss Breaker</title>
+<title>Kingsmarrow</title>
 <meta name="claude:search" content="A third-person boss fight in 3D, in the style of Dark Souls. A knight with sword and shield duels Skarn, a huge hairy gnoll, inside a ring of spiked standing stones. Also known as Gnawer of Kings. The player rolls, jumps, blocks, deflects, swings and heals; every boss attack is telegraphed. Has a practice mode for single moves. Soulslike, action game, boss battle.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@500;700&family=Grenze:wght@400;500;600&display=swap">
@@ -45,17 +45,17 @@ label{display:grid;grid-template-columns:130px 1fr;align-items:center;min-height
   <span id="arm"></span>
   <div id="foe"><div><span>Skarn, Gnawer of Kings<span id="foeburn">On fire</span></span><span id="dmg"></span></div><div class="bar"><i id="bhl"></i><i id="bh"></i></div><div class="bar p"><i id="bp"></i></div><div id="shock"><span>Shocked: takes 25% more damage</span><div class="bar"><i id="shb"></i></div></div></div>
   <div id="lock"></div><div id="note"></div>
-  <div id="prac" hidden>Practice: you cannot die<br><b>E</b>Skarn's attacks: <span id="armed">off</span><br><b>1</b>Rapid claws<br><b>2</b>Ground slam<br><b>3</b>Hooks and overhead<br><b>4</b>Devouring bite<br><b>5</b>Pounce<br><b>6</b>Turning backhand<br><b>7</b>Double slam<br><b>8</b>Howl<br><b>9</b>Grab and throw<br><b>0</b>Enrage<br><b>-</b>Stunning roar<br><b>=</b>Triple slam<br><b>[</b>Call the pack<br><b>]</b>All-fours charge<br><b>H</b>Show hitboxes</div>
+  <div id="prac" hidden>Practice: you cannot die<br><b>E</b><span id="pracwho">Skarn</span>'s attacks: <span id="armed">off</span><div id="pracskarn"><b>1</b>Rapid claws<br><b>2</b>Ground slam<br><b>3</b>Hooks and overhead<br><b>4</b>Devouring bite<br><b>5</b>Pounce<br><b>6</b>Turning backhand<br><b>7</b>Double slam<br><b>8</b>Howl<br><b>9</b>Grab and throw<br><b>0</b>Enrage<br><b>-</b>Stunning roar<br><b>=</b>Triple slam<br><b>[</b>Call the pack<br><b>]</b>All-fours charge</div><div id="pracveyra" hidden><b>1</b>Chain sweep: one toll<br><b>2</b>Bell drop: two tolls</div><b>H</b>Show hitboxes</div>
 </div>
 <section id="title" class="screen idle">
   <button id="music" class="b">Music: on</button><div id="corner"><button id="times" class="b">Fastest times</button><button id="fs" class="b fs">Fullscreen</button></div>
-  <h1>Boss Breaker</h1>
+  <h1>Kingsmarrow</h1>
   <dl><dt class="hd">Action</dt><dd class="hd">Keyboard, mouse</dd><dd class="hd">Gamepad</dd>
   <dt>Move</dt><dd>W A S D</dd><dd>Left stick</dd><dt>Light attack</dt><dd>Left click</dd><dd>RB</dd><dt>Heavy attack</dt><dd>Hold left click, longer to charge</dd><dd>Hold RB</dd><dt>Sword lunge</dt><dd>Hold left click for 0.75 seconds while running</dd><dd>Hold RB</dd><dt>Block, deflect</dt><dd>Right click</dd><dd>LB</dd><dt>Shield charge</dt><dd>Hold right click and Shift for 2 seconds</dd><dd>Hold LB and B</dd><dt>Roll</dt><dd>Ctrl or C (still: backstep)</dd><dd>Tap B</dd></dl>
   <div id="art" role="img" aria-label="A bloodied skull in front of the knight's shield, sword and axe"></div>
   <dl><dt class="hd">Action</dt><dd class="hd">Keyboard, mouse</dd><dd class="hd">Gamepad</dd>
   <dt>Jump</dt><dd>Space, then attack in the air</dd><dd>A</dd><dt>Sprint</dt><dd>Shift</dd><dd>Hold B</dd><dt>Swap weapon</dt><dd>X: giant axe, no blocking</dd><dd>Y</dd><dt>Heal</dt><dd>R</dd><dd>X</dd><dt>Lock on</dt><dd>Q or middle click</dd><dd>R3</dd><dt>Pause</dt><dd>Esc or P (F: fullscreen)</dd><dd>Start</dd></dl>
-  <div id="start"><button id="begin">Click to start</button><button id="go">Enter the ring</button><button id="goprac" class="b" hidden>Practice moves</button></div>
+  <div id="start"><button id="begin">Click to start</button><button id="go">Enter the ring</button><button id="goprac" class="b" hidden>Practice moves</button><button id="goveyra" class="b" hidden>Face Mother Veyra</button><button id="goveyraprac" class="b" hidden>Practice against her</button></div>
   <p class="touch">This game needs a keyboard and mouse, or a gamepad.</p>
   <p>Orange claws: block, deflect or roll. Red flash and glowing red fur: roll, the shield won't hold, and a bite that lands heals Skarn. Jump shockwaves: a roll or shield won't help. Stay off the spikes, and leave a vent when it glows.</p>
 </section>

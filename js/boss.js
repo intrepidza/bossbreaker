@@ -130,9 +130,14 @@ const CRIT = .1, SHOCK = 1.25; // crit chance (double damage); damage multiplier
 const SHOUT = { roar: .88, howl: .6, enrage: .66, summon: .74, taunt: .44, triumph: .66 }; // when the big voices let go: he fills his lungs up to then and empties them after
 const v1 = V(), v2 = V(), v3 = V(), pa = V(), pb = V(), pt = V();
 export class Boss {
-  constructor(g) {
-    this.g = g; this.name = NAME; Object.assign(this, makeGnoll(g.scene)); this.trails = [new Trail(g.scene, 0xff8a3c, .16), new Trail(g.scene, 0xff8a3c, .16)];
-    this.pos = this.rig.root.position; this.vel = V(); this.target = new Float32Array(NC); this.wounds = new Wounds(this); this.ablaze = new Ablaze(g, this, .95, 3.1, .34); // thin, so his wind-ups still show
+  // what makes him Skarn rather than some other boss (veyra.js answers these differently)
+  get short() { return 'Skarn'; } get clips() { return BC; } get moves() { return MOVES; } get crits() { return true; } get tall() { return 0; } get epitaph() { return 'Beast slain'; } // crits: a critical hit makes him roar. tall: how much further back the camera stands
+  greet() { sfx.growl(1.1); }
+  cry(k) { k === 'yelp' ? sfx.yelp() : sfx.growl(.3); }
+  makeWounds() { return new Wounds(this); }
+  constructor(g, make = makeGnoll, name = NAME) {
+    this.g = g; this.name = name; Object.assign(this, make(g.scene)); this.trails = [new Trail(g.scene, 0xff8a3c, .16), new Trail(g.scene, 0xff8a3c, .16)];
+    this.pos = this.rig.root.position; this.vel = V(); this.target = new Float32Array(NC); this.wounds = this.makeWounds(); this.ablaze = new Ablaze(g, this, .95, 3.1, .34); // thin, so his wind-ups still show
     this.rig.onStep = (sp, f) => { const v = clamp(.35 + sp / 6, 0, 1); sfx.bigStep(v); g.fx.dust(f.pos.x, f.pos.z, 3, 1, .35, .28); if (sp > 3) g.shake(.08); };
     this.reset();
   }
@@ -144,7 +149,7 @@ export class Boss {
   }
   get alive() { return !DEAD.has(this.state); }
   act(n, fade = .14) {
-    this.rig.fade(fade); this.state = n; this.clip = BC[n]; this.t = 0; this.hit = new Set(); this.evDone = new Set(); this.md = {}; if (!['stagger', 'die', 'throw', 'laugh', 'enrage', 'roar', 'daze', 'brake', 'taunt', 'triumph'].includes(n)) { this.last = n; }
+    this.rig.fade(fade); this.state = n; this.clip = this.clips[n]; this.t = 0; this.hit = new Set(); this.evDone = new Set(); this.md = {}; if (!['stagger', 'die', 'throw', 'laugh', 'enrage', 'roar', 'daze', 'brake', 'taunt', 'triumph'].includes(n)) { this.last = n; }
     const c = this.clip, d = c.decal; if (d) this.dec = null;
   }
   stop(wait) { this.rig.fade(.2); this.state = 'stalk'; this.clip = null; this.wait = (this.g.pack.alive.length ? .7 : 0) + (wait ?? (this.phase === 3 ? rnd(.15, .5) : this.phase === 2 ? rnd(.25, .8) : rnd(.6, 1.35))); this.strafe = Math.random() < .5 ? -1 : 1; }
@@ -299,14 +304,14 @@ export class Boss {
   release() { const P = this.g.player; if (P.state !== 'held') return; const y = this.throwYaw ?? this.rig.yaw; P.hurl(Math.sin(y) * 16, 3.6, Math.cos(y) * 16); sfx.heavySwing(); this.g.slow(.45, .16); sfx.bark(); this.g.shake(.7); }
   // fire: 15 at once, then 15 a second while he burns. Shock boosts it like any other damage, and it can finish him.
   ignite() { if (this.guard > 0) return; const fresh = this.burn <= 0; this.burn = BURNS; if (!fresh || !this.alive) return; this.burnT = .5; sfx.burn(); if (!this.clip) sfx.growl(.4); this.rig.flinch(1.5, rnd(-3, 3), 0); this.sear(15); }
-  wound() { if (this.guard > 0) return; if (this.bleed <= 0) this.g.note('Skarn is bleeding'); this.bleed = 5; } // cyclone: 9 a second for 5s, topped up by each hit
+  wound() { if (this.guard > 0) return; if (this.bleed <= 0) this.g.note(`${this.short} is bleeding`); this.bleed = 5; } // cyclone: 9 a second for 5s, topped up by each hit
   sear(d) { if (this.guard > 0) return; if (this.shock > 0) d *= SHOCK; this.lose(d); this.g.dealt(d); if (this.hp <= 0) this.kill(); }
   kill() { const g = this.g; this.hp = 0; this.rig.lung = g.mode === 'play' ? this.rig.lung : 0; this.air = null; this.poolT = 1.8; g.fx.clear(); this.queue = []; if (this.dec) this.dec.dead = true;
     if (g.mode === 'play') { this.poolT = 0; this.pos.y = 0; this.push.set(0, 0, 0); this.vel.set(0, 0, 0); this.act('finale', .1); sfx.yelp(); sfx.die(); g.pack.scatter(); g.slow(.3, .9); g.onWin(); return; } // cutscene takes it from here
     this.act('die', .1); const y = this.rig.yaw, blow = this.blow || V(Math.sin(y), 0, Math.cos(y)).multiplyScalar(1.6), Z = this.rig.S;
     this.doll = new Ragdoll(this.rig, { vel: V(this.vel.x + this.push.x, 0, this.vel.z + this.push.z).clampLength(0, 5), blow, scene: g.scene, R: { belly: .3, neck: .22, head: .16, headY: .22, face: [.05, .48, .09], shoulder: .24, elbow: .13, wrist: .1, hip: .24, knee: .15, ankle: .1, toe: .07 },
       onThud: p => { sfx.slam(); g.shake(.9 * Z); g.fx.dust(p.x, p.z, 34, 4.5, .9, .5); g.fx.rocks(p.x, p.z, 12, 4); g.fx.blood(p.clone(), V(0, .5, 0), 90); } }); g.fx.clear(); sfx.die(); g.pack.scatter(); g.slow(.25, 1.1); /* the knight fell first: no victory */ }
-  addPosture(n) { if (this.guard > 0 || ['stagger', 'howl', 'die', 'throw', 'enrage'].includes(this.state)) return; this.posture += n; this.postT = 2.5; if (this.posture >= 100 && !this.air) { this.posture = 100; this.pos.y = 0; this.riposted = false; this.queue = []; this.act('stagger', .08); if (this.dec) this.dec.dead = true; sfx.yelp(); this.g.stop(.16); this.g.slow(.35, .45); this.g.note('Staggered! Light attack up close'); } }
+  addPosture(n) { if (this.guard > 0 || ['stagger', 'howl', 'die', 'throw', 'enrage'].includes(this.state)) return; this.posture += n; this.postT = 2.5; if (this.posture >= 100 && !this.air) { this.posture = 100; this.pos.y = 0; this.riposted = false; this.queue = []; this.act('stagger', .08); if (this.dec) this.dec.dead = true; this.cry('yelp'); this.g.stop(.16); this.g.slow(.35, .45); this.g.note('Staggered! Light attack up close'); } }
   checkHits() {
     const c = this.clip, P = this.g.player; if (!c.hits) return;
     c.hits.forEach((H, i) => {
@@ -335,10 +340,10 @@ export class Boss {
     if (this.hp <= 0) { this.blow = V(dir.x, 0, dir.z).normalize().multiplyScalar(c.crit || c.big || crit ? 5.5 : 3.4); this.kill(); return; }
     if (raged) return; // no stagger, daze or roar on top: the enrage comes next
     this.addPosture(post);
-    if (crit && this.state !== 'roar') { this.wantRoar = true; // breaks off what it was doing, unless it cannot
+    if (crit && this.crits && this.state !== 'roar') { this.wantRoar = true; // breaks off what it was doing, unless it cannot
       if (!o.blunt && !this.air && !this.tame && !['stagger', 'throw', 'howl', 'enrage', 'stalk'].includes(this.state) && P.state !== 'held') { this.wantRoar = false; this.queue = []; if (this.dec) this.dec.dead = true; this.act('roar', .1); } }
     if (o.blunt && !this.air && !['stagger', 'throw', 'howl', 'enrage'].includes(this.state)) { this.queue = []; if (this.dec) this.dec.dead = true; this.act('daze', .06); g.note('Dazed'); }
-    if (c.crit) sfx.yelp(); else if (Math.random() < .25) sfx.growl(.3);
+    if (c.crit) this.cry('yelp'); else if (Math.random() < .25) this.cry('growl');
   }
   // restless hands: single finger jerks, now and then a ripple across all four. Damped right down mid-attack so wind-ups stay readable.
   twitch(dt) {

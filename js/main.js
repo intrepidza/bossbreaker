@@ -4,6 +4,8 @@ import { makeArena, updateFur, RAD, PILLARS } from './models.js';
 import { FX } from './fx.js';
 import { Player, BRACE, LUNGE } from './player.js';
 import { Boss, BC, MOVES } from './boss.js';
+import { Veyra } from './veyra.js';
+import { Crypt } from './crypt.js';
 import { audio, music, sfx } from './audio.js';
 import { Pack } from './hyena.js';
 import { Vents } from './vents.js';
@@ -23,6 +25,7 @@ let renderer;
 try { renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch (e) { $('err').hidden = false; throw e; }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(56, 1, .1, 260); const arena = makeArena(scene);
+const yard = scene.children.filter(o => !o.isLight), own = f => { const n = scene.children.length, r = f(); yard.push(...scene.children.slice(n)); return r; }; // everything that belongs to Skarn's ring, so it can be put away for another arena
 
 // ---------- input ----------
 const input = { keys: new Set(), held: { block: false, sprint: false, heavy: false }, buf: null, world: V(), mx: 0, my: 0, mouse: {}, pad: {}, padOn: false,
@@ -31,7 +34,7 @@ const input = { keys: new Set(), held: { block: false, sprint: false, heavy: fal
   take(n) { if (this.buf && this.buf.n === n && g.mode === 'play') { if (performance.now() - this.buf.t < 420) { this.buf = null; return true; } this.buf = null; } return false; } };
 const g = { scene, input, mode: 'title', lock: true, time: 0, active: false, practice: false, hitstop: 0, slowT: 0, slowK: 1, trauma: 0, force: null, hold: false, showHit: false };
 g.fx = new FX(scene); g.stop = s => { g.hitstop = Math.max(g.hitstop, s); }; g.shake = a => { g.trauma = Math.min(1.2, g.trauma + a); }; g.slow = (k, t) => { g.slowK = k; g.slowT = t; };
-g.boss = new Boss(g); g.player = new Player(g); g.pack = new Pack(g); g.vents = new Vents(g); g.storm = new Storm(g, arena); g.wind = new Wind(g); g.cam = cam; g.rain = new Rain(g, arena); const title = new Title(g.player); g.camYaw = () => { cam.getWorldDirection(tmp); return Math.atan2(tmp.x, tmp.z); }; const P = g.player, B = g.boss;
+g.boss = new Boss(g); g.player = new Player(g); g.pack = new Pack(g); g.vents = own(() => new Vents(g)); g.storm = new Storm(g, arena); g.wind = own(() => new Wind(g)); g.cam = cam; g.rain = new Rain(g, arena); const title = new Title(g.player); g.camYaw = () => { cam.getWorldDirection(tmp); return Math.atan2(tmp.x, tmp.z); }; const P = g.player, skarn = g.boss; let B = skarn, veyra = null, crypt = null;
 
 const KEY = { ControlLeft: 'roll', ControlRight: 'roll', KeyC: 'roll', Space: 'jump', KeyR: 'heal', KeyX: 'swap' };
 // Browsers never let a page block Ctrl+W, so ask before leaving if Ctrl was just used to roll
@@ -46,11 +49,11 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey) fullscreen();
   if (e.code === 'Escape' || e.code === 'KeyP') g.mode === 'play' ? pause() : g.mode === 'pause' && resume();
   if (e.code === 'KeyH' && g.practice) g.showHit = !g.showHit; if (e.code === 'KeyE' && g.practice && g.mode === 'play') arm(!g.armed);
-  if (g.practice && e.code === 'Minus') { g.force = 'roar'; g.note(BC.roar.name); }
-  if (g.practice && e.code === 'Equal') { g.force = 'triple'; g.note(BC.triple.name); }
-  if (g.practice && e.code === 'BracketLeft') { g.pack.reset(); g.force = 'summon'; g.note(BC.summon.name); }
-  if (g.practice && e.code === 'BracketRight') { g.force = 'stampede'; g.note(BC.stampede.name); }
-  if (g.practice && /^Digit[0-9]$/.test(e.code)) { g.force = MOVES[(+e.code[5] + 9) % 10]; g.note(BC[g.force].name); }
+  if (g.practice && B === skarn && e.code === 'Minus') { g.force = 'roar'; g.note(BC.roar.name); }
+  if (g.practice && B === skarn && e.code === 'Equal') { g.force = 'triple'; g.note(BC.triple.name); }
+  if (g.practice && B === skarn && e.code === 'BracketLeft') { g.pack.reset(); g.force = 'summon'; g.note(BC.summon.name); }
+  if (g.practice && B === skarn && e.code === 'BracketRight') { g.force = 'stampede'; g.note(BC.stampede.name); }
+  if (g.practice && /^Digit[0-9]$/.test(e.code)) { const m = B.moves[(+e.code[5] + 9) % 10]; if (m) { g.force = m; g.note(B.clips[m].name); } }
   if (e.code === 'Enter' && ['dead', 'won'].includes(g.mode) && g.endT > 2) start();
 });
 addEventListener('keyup', e => input.keys.delete(e.code)); addEventListener('blur', () => { input.keys.clear(); input.mouse = {}; if (g.mode === 'play' && !g.test) pause(); });
@@ -86,7 +89,7 @@ const view = { yaw: 0, pitch: .2, dist: 4.8, piv: V(0, 1.5, -8), fov: 56 }, tmp 
 function camera(dt) {
   if (g.cut?.camera(cam, dt)) { input.mx = input.my = 0; g.trauma = Math.max(0, g.trauma - dt * 1.9); const s = Math.min(1, g.trauma) ** 2 * opt.shake, t = g.real * 34; cam.position.x += Math.sin(t * 1.1) * .12 * s; cam.position.y += Math.sin(t * 1.37 + 1) * .12 * s; cam.rotateZ(Math.sin(t * .93) * .03 * s); view.fov = 0; return; }
   const mx = input.mx * .0023 * opt.sens, my = input.my * .0021 * opt.sens; input.mx = input.my = 0;
-  const big = B.rig.S - 1, d = Math.hypot(B.pos.x - P.pos.x, B.pos.z - P.pos.z), near = clamp((5 + big * 3 - d) / 3.5), locked = g.lock && B.alive && P.hp > 0;
+  const big = B.rig.S - 1 + B.tall, d = Math.hypot(B.pos.x - P.pos.x, B.pos.z - P.pos.z), near = clamp((5 + big * 3 - d) / 3.5), locked = g.lock && B.alive && P.hp > 0;
   if (P.doll) tmp.copy(P.doll.pelvis).setY(Math.max(.9, P.doll.pelvis.y + .3)); else tmp.copy(P.pos).setY(1.52 + P.pos.y); // watch the body, not where he stood
   view.piv.x = damp(view.piv.x, tmp.x, 13, dt); view.piv.z = damp(view.piv.z, tmp.z, 13, dt); view.piv.y = damp(view.piv.y, tmp.y, 9, dt);
   if (locked) { const to = Math.atan2(B.pos.x - view.piv.x, B.pos.z - view.piv.z); view.yaw += wrap(to - view.yaw) * (1 - Math.exp(-(d < 1.6 ? 4 : 8) * dt)); view.pitch = damp(view.pitch, lerp(.2, .36, near), 5, dt); }
@@ -133,26 +136,37 @@ function reveal() { audio.init(); audio.volume(opt.vol); tune(); $('title').clas
 addEventListener('click', e => { if (idle()) { e.preventDefault(); e.stopPropagation(); reveal(); } }, true);
 // practice is tucked away: the ~ key shows or hides its button on the title screen (on the opening view it opens the menu as well)
 addEventListener('keydown', e => { if (g.mode !== 'title' || $('title').hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !(e.code === 'Backquote' || e.key === '~')) return; const b = $('goprac'); b.hidden = !b.hidden; }, true);
+// Mother Veyra is still being built: V shows or hides her buttons
+addEventListener('keydown', e => { if (g.mode !== 'title' || $('title').hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.code !== 'KeyV' || e.target.matches?.('input')) return; $('goveyra').hidden = $('goveyraprac').hidden = !$('goveyra').hidden; }, true);
 addEventListener('keydown', e => { if (!idle() || e.repeat || e.ctrlKey || e.altKey || e.metaKey || /^(Tab|Escape|Shift|Control|Alt|Meta|F\d*|f|CapsLock)/.test(e.key)) return; e.preventDefault(); e.stopPropagation(); reveal(); addEventListener('keyup', () => setTimeout(() => g.mode === 'title' && $('go').focus({ preventScroll: true })), { once: true }); }, true); // the focus waits for the key to come up, so one press can't also start the fight
 document.addEventListener('visibilitychange', () => { if (g.mode === 'title') audio.suspend(document.hidden); });
 const musicLabel = () => { $('music').textContent = $('music2').textContent = `Music: ${opt.music ? 'on' : 'off'}`; }; musicLabel();
 $('music').onclick = () => { audio.init(); audio.volume(opt.vol); if (opt.music && !music.on) { tune(); return; } opt.music = !opt.music; store.set('music', opt.music); musicLabel(); tune(); }; // the very first click only wakes the sound
 $('music2').onclick = () => { opt.music = !opt.music; store.set('music', opt.music); musicLabel(); tune(.3); };
 function show(id) { tune(); if (id !== 'title') $('title').classList.remove('idle'); $('vig').hidden = g.mode === 'title'; for (const s of ['title', 'pause', 'end', 'board']) $(s).hidden = s !== id; $('hud').classList.toggle('on', id !== 'title' && !g.cut && g.mode !== 'intro'); }
+// ---------- which boss, which arena ----------
+// Mother Veyra and her crypt are only built the first time someone goes to face her.
+function face(who) {
+  if (who === 'veyra' && !veyra) { crypt = new Crypt(g, scene, arena); veyra = new Veyra(g, crypt); }
+  const here = who === 'veyra' ? 'crypt' : 'yard'; if (g.place === here) return; g.place = here; B.leave?.(); B = g.boss = here === 'crypt' ? veyra : skarn;
+  for (const o of yard) o.visible = here === 'yard'; skarn.rig.root.visible = here === 'yard'; if (veyra) { veyra.show(here === 'crypt'); crypt.show(here === 'crypt'); } if (here === 'yard') g.storm.reset();
+  $('foe').querySelector('span').firstChild.textContent = B.name; const [a, b] = B.name.split(', '); $('name-card').firstChild.textContent = a; $('name-card').lastElementChild.textContent = b; $('prac').hidden = true; $('pracskarn').hidden = here !== 'yard'; $('pracveyra').hidden = here === 'yard'; $('armbtn').firstChild.textContent = B.short + "'s attacks: "; $('pracwho').textContent = B.short;
+}
 function start() {
+  if (!g.place) face('skarn');
   if (music.track === 'fight') music.stop(.4); // a restart begins the track afresh
   audio.init(); audio.volume(opt.vol); g.cut?.dispose(); g.cut = null; g.intro?.hide(); g.intro = null; P.reset(); B.reset(); g.pack.reset(); g.vents.reset(); g.storm.reset(); g.fx.clear(); g.fx.wash(); PILLARS.forEach(p => p.clean()); g.dark = 0; Object.assign(g, { mode: 'play', lock: true, active: true, hitstop: 0, slowT: 0, trauma: 0, endT: 0, force: null, startT: g.time, clock: 0 }); input.buf = null; hpLag = 100; bLag = 1; dmgSum = 0; view.yaw = 0; view.pitch = .17; view.piv.set(0, 1.5, -8);
   // practice drops straight in, as do test runs and anyone who prefers less motion
   if (!g.practice && !g.test && !g.manual && !matchMedia('(prefers-reduced-motion: reduce)').matches) { g.mode = 'intro'; g.intro = new Intro(g, () => { g.intro = null; g.mode = 'play'; g.startT = g.time; input.buf = null; input.mouse = {}; show(null); }); }
-  show(null); document.activeElement?.blur(); lockPointer(); $('prac').hidden = $('armbtn').hidden = !g.practice; arm(false); if (g.practice) g.note('Press E when you want Skarn to attack'); setTimeout(() => g.mode === 'play' && sfx.growl(1.1), 350);
+  show(null); document.activeElement?.blur(); lockPointer(); $('prac').hidden = $('armbtn').hidden = !g.practice; arm(false); if (g.practice) g.note(`Press E when you want ${B.short} to attack`); setTimeout(() => g.mode === 'play' && B.greet(), 350);
 }
 // practice: Skarn's own attacks, off until asked for. The number keys still call up single moves.
-function arm(on) { g.armed = on; $('armed').textContent = $('armbtn').lastChild.textContent = on ? 'on' : 'off'; if (!on) g.pack.scatter(); if (g.mode === 'play') g.note(on ? 'Skarn will attack' : 'Skarn will not attack'); }
+function arm(on) { g.armed = on; $('armed').textContent = $('armbtn').lastChild.textContent = on ? 'on' : 'off'; if (!on) g.pack.scatter(); if (g.mode === 'play') g.note(`${B.short} will ${on ? '' : 'not '}attack`); }
 function pause() { g.mode = 'pause'; show('pause'); input.keys.clear(); input.mouse = {}; if (document.pointerLockElement) document.exitPointerLock(); audio.suspend(true); $('resume').focus(); }
 function resume() { g.mode = 'play'; show(null); audio.suspend(false); document.activeElement?.blur(); lockPointer(); }
-function end(won) { g.mode = won ? 'won' : 'dead'; g.endT = 0; tune(1.2); const ms = g.killMs; const pc = Math.ceil(B.hp / B.hpMax * 100); setTimeout(() => { if (g.mode !== (won ? 'won' : 'dead')) return; won ? sfx.win() : sfx.lose(); $('endh').textContent = won ? 'Beast slain' : 'You died'; $('end').className = won ? 'screen won' : 'screen'; $('endp').textContent = won ? `Skarn fell in ${clock(ms)}` : `Skarn had ${pc}% health left.`; show('end'); if (document.pointerLockElement) { hadLock = false; document.exitPointerLock(); } $('again').focus({ preventScroll: true }); won ? offerScore(ms) : $('score').hidden = true; }, won ? 50 : 3400); } // a loss first shows Skarn's howl and the pack at the body
-g.onDeath = () => end(false); g.onWin = () => { g.killMs = Math.round(g.clock * 1000); g.mode = 'cut'; tune(2.5); input.buf = null; input.mouse = {}; g.cut = new Cutscene(g, () => { g.fromCut = true; end(true); }); };
-$('go').onclick = () => { g.practice = false; start(); }; $('goprac').onclick = () => { g.practice = true; start(); }; $('resume').onclick = resume; $('armbtn').onclick = () => arm(!g.armed); $('again').onclick = start; $('restart').onclick = start; $('quit').onclick = $('totitle').onclick = () => { g.mode = 'title'; g.cut?.dispose(); g.cut = null; P.reset(); B.reset(); g.pack.reset(); g.vents.reset(); g.storm.reset(); g.fx.clear(); g.fx.wash(); audio.suspend(false); show('title'); };
+function end(won) { g.mode = won ? 'won' : 'dead'; g.endT = 0; tune(1.2); const ms = g.killMs; const pc = Math.ceil(B.hp / B.hpMax * 100); setTimeout(() => { if (g.mode !== (won ? 'won' : 'dead')) return; won ? sfx.win() : sfx.lose(); $('endh').textContent = won ? B.epitaph : 'You died'; $('end').className = won ? 'screen won' : 'screen'; $('endp').textContent = won ? `${B.short} fell in ${clock(ms)}` : `${B.short} had ${pc}% health left.`; show('end'); if (document.pointerLockElement) { hadLock = false; document.exitPointerLock(); } $('again').focus({ preventScroll: true }); won && B === skarn ? offerScore(ms) : $('score').hidden = true; }, won ? 50 : 3400); } // a loss first shows Skarn's howl and the pack at the body
+g.onDeath = () => end(false); g.onWin = () => { g.killMs = Math.round(g.clock * 1000); if (B !== skarn) { g.mode = 'fall'; tune(2.5); return; } g.mode = 'cut'; tune(2.5); input.buf = null; input.mouse = {}; g.cut = new Cutscene(g, () => { g.fromCut = true; end(true); }); };
+$('go').onclick = () => { g.practice = false; face('skarn'); start(); }; $('goprac').onclick = () => { g.practice = true; face('skarn'); start(); }; $('goveyra').onclick = () => { g.practice = false; face('veyra'); start(); }; $('goveyraprac').onclick = () => { g.practice = true; face('veyra'); start(); }; g.onFallen = () => end(true); $('resume').onclick = resume; $('armbtn').onclick = () => arm(!g.armed); $('again').onclick = start; $('restart').onclick = start; $('quit').onclick = $('totitle').onclick = () => { g.mode = 'title'; g.cut?.dispose(); g.cut = null; P.reset(); B.reset(); g.pack.reset(); g.vents.reset(); g.storm.reset(); g.fx.clear(); g.fx.wash(); audio.suspend(false); show('title'); };
 for (const k of ['sens', 'vol', 'shake']) { const el = $(k); el.value = opt[k]; el.oninput = () => { opt[k] = +el.value; store.set(k, opt[k]); if (k === 'vol') audio.volume(opt.vol); }; }
 
 // ---------- leaderboard ----------
@@ -189,20 +203,20 @@ const fsLabel = () => document.querySelectorAll('.fs').forEach(b => { b.textCont
 document.querySelectorAll('.fs').forEach(b => { b.onclick = () => { fullscreen(); b.blur(); }; }); for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, () => { fsLabel(); size(); });
 
 // ---------- simulation ----------
-const caps = []; function hitboxes() { const on = g.showHit && g.practice; B.caps.forEach(([a, x, b, y, r], i) => { const m = caps[i] ||= (() => { const q = new T.Mesh(new T.CapsuleGeometry(1, 1, 4, 10), new T.MeshBasicMaterial({ color: 0x18c0ff, wireframe: true, transparent: true, opacity: .5 })); scene.add(q); return q; })(); m.visible = on; if (!on) return; const p = x.clone().applyMatrix4(a.matrixWorld), q = y.clone().applyMatrix4(b.matrixWorld), L = p.distanceTo(q); m.geometry.dispose(); m.geometry = new T.CapsuleGeometry(r, L, 4, 10); m.position.copy(p).add(q).multiplyScalar(.5); m.quaternion.setFromUnitVectors(tmp.set(0, 1, 0), q.sub(p).normalize()); }); }
+const caps = []; function hitboxes() { for (let i = B.caps.length; i < caps.length; i++) if (caps[i]) caps[i].visible = false; const on = g.showHit && g.practice; B.caps.forEach(([a, x, b, y, r], i) => { const m = caps[i] ||= (() => { const q = new T.Mesh(new T.CapsuleGeometry(1, 1, 4, 10), new T.MeshBasicMaterial({ color: 0x18c0ff, wireframe: true, transparent: true, opacity: .5 })); scene.add(q); return q; })(); m.visible = on; if (!on) return; const p = x.clone().applyMatrix4(a.matrixWorld), q = y.clone().applyMatrix4(b.matrixWorld), L = p.distanceTo(q); m.geometry.dispose(); m.geometry = new T.CapsuleGeometry(r, L, 4, 10); m.position.copy(p).add(q).multiplyScalar(.5); m.quaternion.setFromUnitVectors(tmp.set(0, 1, 0), q.sub(p).normalize()); }); }
 function step(h) {
-  g.time += h; P.update(h); B.update(h); g.pack.update(h); g.vents.update(h); P.ablaze.update(h); B.ablaze.update(h); g.fx.step(h);
+  g.time += h; P.update(h); B.update(h); if (g.place === 'crypt') crypt.step(h); else { g.pack.update(h); g.vents.update(h); } P.ablaze.update(h); B.ablaze.update(h); g.fx.step(h);
   // bodies push apart; the gnoll is much heavier
   let dx = P.pos.x - B.pos.x, dz = P.pos.z - B.pos.z, d = Math.hypot(dx, dz) || .001; const Z = B.rig.S, min = P.state === 'roll' ? .35 + .6 * Z : .35 + .8 * Z; if (d < min && B.pos.y < .6 && !(B.state === 'stampede' && P.state === 'roll') && !(P.state === 'dash' && P.pastYaw != null) && B.alive && !g.cut && P.hp > 0 && !['held', 'thrown', 'impaled'].includes(P.state)) { const k = (min - d) / d; P.pos.x += dx * k * .85; P.pos.z += dz * k * .85; B.pos.x -= dx * k * .15; B.pos.z -= dz * k * .15; }
   const rad = Math.hypot(P.pos.x, P.pos.z), flung = P.state === 'thrown', slid = P.state === 'knock' && P.t < .7 && P.push.length() > 2.5; // thrown or knocked onto the spikes?
-  if ((flung || slid) && rad > RAD - .95 && P.spikeSafe <= 0) { const a = Math.atan2(P.pos.z, P.pos.x), q = PILLARS.find(p => Math.abs(wrap(p.a - a)) * rad < p.w / 2 + .4 && P.pos.y < p.h - .6); if (q) P.impale(q, flung ? (P.bounces ? 16 : 30) : 18); // fall damage was already taken on the first bounce
+  if (g.place !== 'crypt' && (flung || slid) && rad > RAD - .95 && P.spikeSafe <= 0) { const a = Math.atan2(P.pos.z, P.pos.x), q = PILLARS.find(p => Math.abs(wrap(p.a - a)) * rad < p.w / 2 + .4 && P.pos.y < p.h - .6); if (q) P.impale(q, flung ? (P.bounces ? 16 : 30) : 18); // fall damage was already taken on the first bounce
     else if (flung) { const nx = P.pos.x / rad, nz = P.pos.z / rad, v = P.vel.x * nx + P.vel.z * nz; if (v > 0) { P.vel.x -= nx * v * 1.4; P.vel.z -= nz * v * 1.4; sfx.dent(); g.shake(.5); } } }
   if (P.state !== 'impaled') for (const [o, r] of [[P, RAD - .85], [B, RAD - 1.5 * B.rig.S]]) { const l = Math.hypot(o.pos.x, o.pos.z); if (l > r) { o.pos.x *= r / l; o.pos.z *= r / l; } }
 }
 let beat = 0; const PAT = [1, 0, 0, .5, 0, 0, .8, 0], PAT2 = [1, 0, .5, .6, 0, .5, .9, .4];
 function advance(dt) {
   g.real = (g.real || 0) + dt; if (g.endT !== undefined) g.endT += dt; pollPad(dt); if (g.mode === 'pause') return; if (g.mode === 'title') { title.update(dt); return; }
-  g.wind.update(dt);
+  if (g.place === 'crypt') crypt.update(dt); else g.wind.update(dt);
   g.intro?.update(dt); if (g.mode === 'play') g.clock += dt; // real fight time: pauses and the cutscene do not count
   let s = dt; if (g.hitstop > 0) { g.hitstop -= dt; s *= .04; } else if (g.slowT > 0) { g.slowT -= dt; s *= g.slowK; }
   g.cut?.update(dt); const n = Math.max(1, Math.ceil(s * 120)); for (let i = 0; i < n; i++) step(s / n);
@@ -221,4 +235,4 @@ function frame(now) {
 // compile effect shaders now, so the first slam or lightning strike does not hitch
 { const o = V(0, -50, 0), f = () => o; g.fx.decal(f, 1, .01); g.fx.ring(0, 0, { r0: .1, R: .2, v: 1 }); g.fx.craters.add(0, 0, 1); g.fx.bolt(f, () => V(0, -51, 0), { t: .01 }); g.fx.drawBolt(g.fx.bolts[0], cam); renderer.compile(scene, cam); g.fx.clear(); g.mode = 'play'; camera(.016); renderer.render(scene, cam); g.fx.wash(); g.mode = 'title'; } // one hidden frame of the ring, so the first fight starts without a hitch
 requestAnimationFrame(frame); $('load').remove();
-window.game = { title, g, P, B, BC, start, advance, draw, view, opt, cam, renderer, scene, step };
+window.game = { title, g, P, get B() { return B; }, BC, face, start, advance, draw, view, opt, cam, renderer, scene, step };

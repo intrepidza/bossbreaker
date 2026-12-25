@@ -25,7 +25,7 @@ export class Trail { // ribbon between two points, sampled every physics substep
 
 export class FX {
   constructor(scene) {
-    this.scene = scene; const N = this.N = 3200; this.i = 0; this.P = Array.from({ length: N }, () => ({ l: 0 }));
+    this.scene = scene; this.wet = 0; const N = this.N = 3200; this.i = 0; this.P = Array.from({ length: N }, () => ({ l: 0 }));
     const g = this.g = new T.BufferGeometry(); this.pos = new Float32Array(N * 3); this.col = new Float32Array(N * 4); this.sz = new Float32Array(N);
     g.setAttribute('position', new T.BufferAttribute(this.pos, 3)); g.setAttribute('col', new T.BufferAttribute(this.col, 4)); g.setAttribute('sz', new T.BufferAttribute(this.sz, 1));
     const m = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u = { h: { value: 800 } }, vertexShader: 'attribute vec4 col; attribute float sz; varying vec4 c; uniform float h; void main(){ c=col; vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=sz*h/max(.3,-p.z); }', fragmentShader: 'varying vec4 c; void main(){ float d=length(gl_PointCoord-.5)*2.; float a=c.a*smoothstep(1.,.25,d); if(a<.01)discard; gl_FragColor=vec4(c.rgb,a); }' }));
@@ -72,7 +72,10 @@ export class FX {
     b.m.geometry.attributes.position.needsUpdate = b.m.geometry.attributes.color.needsUpdate = true;
   }
   updateBolts(dt, cam) { this.boltLight.intensity *= Math.exp(-7 * dt); this.bolts = this.bolts.filter(b => { b.t += dt; if (b.t >= b.T) { this.scene.remove(b.m); b.m.geometry.dispose(); return false; } if (b.t >= b.next) { this.drawBolt(b, cam); b.next = b.t + b.hold; } return true; }); }
-  dust(x, z, n = 8, sp = 1.5, s = .5, a = .35) { for (let i = 0; i < n; i++) { const k = rnd(6.28), v = rnd(.3, 1) * sp; this.p(x + Math.cos(k) * .15, rnd(.05, .2), z + Math.sin(k) * .15, Math.cos(k) * v, rnd(.2, .9), Math.sin(k) * v, { l: rnd(.4, 1.1), s: s * .5, s1: s * rnd(1.3, 2.2), c: [.5, .45, .38], a, d: 2.6 }); } }
+  // standing water: `wet` is how deep it is (0 on dry ground). Dust becomes spray, and blood lies on the surface.
+  flood(y) { this.wet = y; this.splats.lift = y; }
+  spray(x, z, n = 8, sp = 1.5) { this.onSplash?.(x, z, Math.min(1.4, .3 + n * .03)); for (let i = 0; i < n * 1.4; i++) { const k = rnd(6.28), v = rnd(.2, 1) * sp; this.p(x + Math.cos(k) * .15, this.wet + .03, z + Math.sin(k) * .15, Math.cos(k) * v * .7, rnd(.8, 1.7) * Math.sqrt(sp) * 1.35, Math.sin(k) * v * .7, { l: rnd(.35, .8), s: rnd(.025, .07), s1: .02, c: [.34, .4, .45], a: .75, g: 11, d: .5 }); } }
+  dust(x, z, n = 8, sp = 1.5, s = .5, a = .35) { if (this.wet) return this.spray(x, z, n, sp); for (let i = 0; i < n; i++) { const k = rnd(6.28), v = rnd(.3, 1) * sp; this.p(x + Math.cos(k) * .15, rnd(.05, .2), z + Math.sin(k) * .15, Math.cos(k) * v, rnd(.2, .9), Math.sin(k) * v, { l: rnd(.4, 1.1), s: s * .5, s1: s * rnd(1.3, 2.2), c: [.5, .45, .38], a, d: 2.6 }); } }
   // the floor bursts: a crater, slabs of paving and rubble thrown high, a skirt and a column of dust. Big pieces come to rest and lie about for a while.
   smash(x, z, R, pow = 1, keep) {
     this.craters.add(x, z, R, keep); this.splats.cut(x, z, R * .9); for (const d of this.D) if (d.rest && Math.hypot(d.p.x - x, d.p.z - z) < R) d.rest = false; // what lay here goes with it
@@ -85,10 +88,10 @@ export class FX {
   }
   rocks(x, z, n = 16, pow = 6) { for (let i = 0; i < n; i++) { const d = this.D[this.di = (this.di + 1) % this.D.length], a = rnd(6.28), v = rnd(.2, .8) * pow; d.l = rnd(1.5, 2.6); d.p.set(x + Math.cos(a) * .6, .1, z + Math.sin(a) * .6); d.v.set(Math.cos(a) * v, rnd(.5, 1.2) * pow, Math.sin(a) * v); d.w.set(rnd(-14, 14), rnd(-14, 14), rnd(-14, 14)); d.s = rnd(.04, .15); d.k.set(1, 1, 1); d.big = d.rest = false; } }
   // ground warning that fills as the blow approaches
-  decal(getPos, r, t) {
-    const m = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0 }, f: { value: 1 } }, vertexShader: 'varying vec2 v; void main(){ v=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: 'varying vec2 v; uniform float k,f; void main(){ float d=length(v); if(d>1.)discard; float a=smoothstep(.93,.97,d)*.8+smoothstep(k,k-.25,d)*.34+.08; gl_FragColor=vec4(.95,.36,.05,a*f); }' }));
-    m.rotation.x = -Math.PI / 2; m.scale.set(r, r, 1); m.position.y = .035; m.renderOrder = 1; this.scene.add(m); const d = { m, getPos, t: 0, T: t, dead: false }; this.decals.push(d); return d;
+  decal(getPos, r, t, red) {
+    const m = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0 }, f: { value: 1 }, c: { value: new T.Color().setRGB(...(red ? [.9, .03, .03] : [.95, .36, .05])) } }, vertexShader: 'varying vec2 v; void main(){ v=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: 'varying vec2 v; uniform float k,f; uniform vec3 c; void main(){ float d=length(v); if(d>1.)discard; float a=smoothstep(.93,.97,d)*.8+smoothstep(k,k-.25,d)*.34+.08; gl_FragColor=vec4(c,a*f); }' }));
+    m.rotation.x = -Math.PI / 2; m.scale.set(r, r, 1); m.position.y = .035 + this.wet; m.renderOrder = 1; this.scene.add(m); const d = { m, getPos, t: 0, T: t, dead: false }; this.decals.push(d); return d;
   }
   // cone warning in front of getPos(), pointing along getYaw(); red because a shield does not stop it
   cone(getPos, getYaw, r, half, t) {
@@ -111,7 +114,7 @@ export class FX {
     this.gushes = this.gushes.filter(q => { q.t -= h; const p = q.p.clone().applyMatrix4(q.obj.matrixWorld), v = 1.6 + Math.sin(q.t * 26) * 1.1; if (h > .004) for (let i = 0; i < 2; i++) this.p(p.x, p.y, p.z, q.d.x * v + rnd(-.5, .5), rnd(.4, 2), q.d.z * v + rnd(-.5, .5), { l: 1.2, s: rnd(.05, .12), c: [.28, .012, .012], g: 13, d: .5, bl: 1 }); return q.t > 0; });
     this.rings = this.rings.filter(r => { const f = clamp((r.R - r.r) / (r.R * .35)); r.m.scale.set(r.r, r.h * (.5 + f * .5), r.r); r.m.material.uniforms.f.value = f; if (h > 0) for (let i = 0; i < 5; i++) { const a = r.arc ? Math.PI / 2 - r.arc[0] + rnd(-r.arc[1], r.arc[1]) : rnd(6.28); this.p(r.x + Math.cos(a) * r.r, .1, r.z + Math.sin(a) * r.r, Math.cos(a) * r.v * .3, rnd(.5, 2), Math.sin(a) * r.v * .3, { l: rnd(.3, .7), s: .25, s1: .8, c: [.52, .46, .38], a: .4 * f, d: 3 }); } if (r.r >= r.R) { this.scene.remove(r.m); r.m.geometry.dispose(); return false; } return true; });
     this.decals = this.decals.filter(d => { d.t += h; const p = d.getPos(); d.m.position.x = p.x; d.m.position.z = p.z; if (d.getYaw) d.m.rotation.y = d.getYaw(); d.m.material.uniforms.k.value = clamp(d.t / d.T) * 1.2; const f = d.dead ? 0 : clamp((d.T + .12 - d.t) / .12); d.m.material.uniforms.f.value = Math.min(f, clamp(d.t / .15)); if (d.dead || d.t > d.T + .12) { this.scene.remove(d.m); return false; } return true; });
-    let gy = 0; for (let i = 0; i < this.N; i++) { const q = this.P[i]; if (q.l <= 0) { this.sz[i] = 0; this.col[i * 4 + 3] = 0; continue; } q.l -= h; const e = Math.exp(-q.d * h); q.vx *= e; q.vz *= e; q.vy = q.vy * e - q.g * h; q.x += q.vx * h; q.y += q.vy * h; q.z += q.vz * h; if (q.y < .03 && q.y < .03 + (gy = ground.at(q.x, q.z))) { q.y = .03 + gy; if (q.bl) { q.l = 0; if (Math.random() < .4) this.splats.add(q.x, q.z, q.s * rnd(2, 5), { yaw: Math.atan2(q.vx, q.vz), stretch: 1 + Math.min(1.6, Math.hypot(q.vx, q.vz) * .3), t: .06 }); continue; } if (q.b) q.vy *= -.45; else if (q.g) { q.vx = q.vz = q.vy = 0; } }
+    let gy = 0; for (let i = 0; i < this.N; i++) { const q = this.P[i]; if (q.l <= 0) { this.sz[i] = 0; this.col[i * 4 + 3] = 0; continue; } q.l -= h; const e = Math.exp(-q.d * h); q.vx *= e; q.vz *= e; q.vy = q.vy * e - q.g * h; q.x += q.vx * h; q.y += q.vy * h; q.z += q.vz * h; if (q.y < .03 + this.wet && q.y < .03 + (gy = this.wet || ground.at(q.x, q.z))) { q.y = .03 + gy; if (q.bl) { q.l = 0; if (Math.random() < .4) this.splats.add(q.x, q.z, q.s * rnd(2, 5), { yaw: Math.atan2(q.vx, q.vz), stretch: 1 + Math.min(1.6, Math.hypot(q.vx, q.vz) * .3), t: .06 }); continue; } if (q.b) q.vy *= -.45; else if (q.g) { q.vx = q.vz = q.vy = 0; } }
       const k = clamp(q.l / q.L); this.pos[i * 3] = q.x; this.pos[i * 3 + 1] = q.y; this.pos[i * 3 + 2] = q.z; this.col.set([q.c[0], q.c[1], q.c[2], q.a * Math.min(1, k * 2)], i * 4); this.sz[i] = lerp(q.s1, q.s, k); }
     for (const k of ['position', 'col', 'sz']) this.g.attributes[k].needsUpdate = true;
     this.craters.update(h);
