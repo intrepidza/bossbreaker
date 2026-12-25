@@ -16,7 +16,7 @@ export class Trail { // ribbon between two points, sampled every physics substep
   push(p, q) { this.a.unshift({ p: p.clone(), q: q.clone(), t: 0 }); if (this.a.length > this.N) this.a.pop(); }
   update(h) {
     for (const s of this.a) s.t += h; while (this.a.length && this.a[this.a.length - 1].t > this.life) this.a.pop();
-    const n = this.a.length; this.a.forEach((s, i) => { this.pos.set([s.p.x, s.p.y, s.p.z, s.q.x, s.q.y, s.q.z], i * 6); const k = 1 - s.t / this.life; this.al[i * 2] = k * .04; this.al[i * 2 + 1] = k * k * .75; });
+    const n = this.a.length; this.a.forEach((s, i) => { this.pos.set([s.p.x, s.p.y, s.p.z, s.q.x, s.q.y, s.q.z], i * 6); const k = 1 - s.t / this.life; this.al[i * 2] = k * .04; this.al[i * 2 + 1] = k * k * .75 * (this.gain ?? 1); });
     this.g.setDrawRange(0, Math.max(0, n - 1) * 6); this.g.attributes.position.needsUpdate = this.g.attributes.al.needsUpdate = true; this.m.visible = n > 1;
   }
 }

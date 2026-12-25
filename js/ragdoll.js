@@ -65,6 +65,7 @@ export class Ragdoll {
   }
   aim(q, dir) { _b.set(0, 1, 0).applyQuaternion(q); return q.premultiply(_q2.setFromUnitVectors(_b, dir)); } // least-twist turn of +Y onto dir
   get chest() { return this.n.C.s; } get pelvis() { return this.n.M.s; }
+  tug(at, dir, f) { let best = null, d = 1e9; for (const p of this.b.p) { const q = p.x.distanceToSquared(at); if (q < d) { d = q; best = p; } } best.v.addScaledVector(dir, f); best.v.y += f * .35; this.still = 0; this.t = Math.min(this.t, 5); } // something pulls at the body
   update(h) {
     if (this.still < .7) {
       this.acc = Math.min(this.acc + h, .1);

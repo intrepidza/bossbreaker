@@ -22,7 +22,7 @@ export class Stains {
   constructor(roots, cape, { armour } = {}) { // armour: metal under these roots can be battered // cape vertices live in world space, so its pattern is keyed to uv instead
     this.m = []; const seen = new Set();
     const addMesh = (m, isCape) => {
-      if (!m.isMesh || !m.material.isMeshStandardMaterial) return;
+      if (!m.isMesh || !m.material.isMeshStandardMaterial || m.userData.clean) return;
       const g = m.geometry; if (!g.attributes.blood) g.setAttribute('blood', new T.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
       if (!g.boundingSphere) g.computeBoundingSphere(); this.m.push({ m, isCape });
       const mat = m.material; if (seen.has(mat)) return; seen.add(mat);

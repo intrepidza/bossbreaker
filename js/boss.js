@@ -83,8 +83,11 @@ const DEFS = {
       [.66, { hw: -.2, cw: -.3, nw: -.3, hp: .3, ...arm(1, 1.75, 1.15, .1, .5), ...arm(-1, 1.7, 1.25, .2, .5) }], [.98, {}], [1.15, { hw: -.3, cw: -.5, nw: 0 }], [1.75, { _: 1 }]] },
 
   howl: { name: 'Howl', tell: [.4, 'amber'], voice: [.55, () => sfx.howl()], tremble: [.6, 2, .04], track: [[0, .5, 3]], decal: [0, .6, 4.2, 0],
-    ev: [[.6, b => { b.g.fx.ring(b.pos.x, b.pos.z, { R: 5.5, v: 10, h: 1.2 }); b.area(0, 4.2, { dmg: 5, kind: 'heavy', noParry: true }); b.g.shake(1); }], [1, b => b.g.shake(.7)], [1.4, b => b.g.shake(.6)]],
+    ev: [[.6, b => { b.quake(b.pos.x, b.pos.z, { r0: .8, R: 5.5, v: 10, h: .8, dmg: 5, kind: 'heavy' }); b.g.shake(1); }], [1, b => b.g.shake(.7)], [1.4, b => b.g.shake(.6)]],
     keys: [[0, { _: 1 }], [.4, { hy: -.5, hp: .7, cp: .6, np: .5, ...arms(.4, .8, .8) }], [.62, { hy: .1, hp: -.15, cp: -.35, np: -1.0, jw: 1.1, ...arms(1.35, 1.35, -.45, .4, 0, 0) }], [1.95, { np: -1.1 }], [2.5, { _: 1 }]] },
+  // keep away too long and he drops to all fours and runs you down. The gallop itself is in gallop() and fours().
+  stampede: { name: 'All-fours charge', dur: 99, tell: [.38, 'amber'], voice: [.08, () => sfx.growl(.9)], tremble: [.45, 1.05, .02], track: [[0, 1.0, 4.5]], glow: ['both', .3, 99], keys: [[0, { _: 1 }], [.3, { jw: .6 }], [1, { jw: .9 }]] },
+  brake: { name: 'Skid', keys: [[0, { _: 1, jw: .7 }], [.7, { hy: -.5, hp: .75, cp: .5, jw: .5, ...arms(.75, .25, 1.15) }], [1.15, { hp: .7, jw: .35 }], [1.6, { _: 1 }]] },
   // answer to a critical hit: recoil, deep breath, then a cone of sound that stuns
   roar: { name: 'Stunning roar', tell: [.14, 'red'], red: 1, voice: [.3, () => sfx.inhale()], tremble: [.35, .84, .03], track: [[0, .46, 3.6]], cone: { at: .1, t: [.88, 1.34], r: 6.6, half: .56 },
     ev: [[.88, b => { sfx.roar(); b.g.shake(1); }], ...[.88, .98, 1.08, 1.18, 1.28].map(t => [t, b => b.wave()])],
@@ -94,10 +97,15 @@ const DEFS = {
   daze: { name: 'Dazed', keys: [[0, { _: 1 }], [.1, { hy: -.02, hz: -.25, hp: -.15, cp: -.3, np: -.5, jw: .8, ...arms(1.35, 1.7, -.15) }], [.42, { hy: -.36, hz: -.1, hp: .4, cp: .45, np: .5, jw: .4, ...arms(.8, .75, .7) }], [.95, {}], [1.3, { _: 1 }]] },
   summon: { name: 'Call the pack', tell: [.3, 'amber'], voice: [.72, () => sfx.howl()], tremble: [.75, 2, .025], track: [[0, .5, 2]], ev: [[1.15, b => { b.g.pack.call(); b.g.shake(.4); }]],
     keys: [[0, { _: 1 }], [.45, { hy: -.32, hp: .55, cp: .5, np: .35, ...arms(.6, .75, .85) }], [.8, { hy: .08, hp: -.05, cp: -.25, np: -1.15, jw: .75, ...arms(.95, .95, -.15) }], [1.9, { np: -1.25, jw: .85 }], [2.4, { _: 1 }]] },
+  // for the opening shot only: all show, touches nobody
+  taunt: { name: 'Taunt', voice: [.42, () => sfx.roar()], tremble: [.45, 1.45, .035], track: [], ev: [[.45, b => b.g.shake(.8)], [.85, b => b.g.shake(.5)]], keys: [[0, { _: 1 }], [.32, { hy: -.1, hz: -.15, hp: .12, cp: .05, np: -.35, jw: .3, ...arms(.9, 1.0, .35) }], [.52, { hy: -.16, hz: .1, hp: .42, cp: .3, np: -.02, jw: 1.25, ...arms(1.35, 1.1, .1, .4, .2, .2) }], [1.45, { np: .04 }], [1.7, { jw: .5 }], [2.2, { _: 1 }]] },
+  // over the fallen knight: one long howl at the sky, touches nobody
+  triumph: { name: 'Victory howl', voice: [.62, () => sfx.howl()], tremble: [.66, 2.9, .025], track: [], ev: [[.66, b => b.g.shake(.5)], [1.55, () => sfx.howl(.8)]],
+    keys: [[0, { _: 1 }], [.4, { hy: -.34, hp: .55, cp: .5, np: .35, ...arms(.55, .75, .8) }], [.72, { hy: .08, hz: -.08, hp: -.12, cp: -.32, np: -1.15, jw: .85, ...arms(1.25, 1.15, -.35, .4, 0, 0) }], [1.6, { cp: -.38, np: -1.25, jw: .7 }], [2.75, { np: -1.2, jw: .9 }], [3.4, { _: 1 }]] },
   laugh: { name: 'Laugh', dur: 2.5, track: [[0, .5, 3]], ev: Array.from({ length: 11 }, (_, i) => [.34 + i * .165, () => sfx.giggle(i)]),
     keys: [[0, { _: 1 }], [.3, { hy: .06, hp: -.1, cp: -.22, np: -.85, jw: .9, ...arm(1, .5, 1.75, 1.75, 0, .2, .3), ...arm(-1, .12, 1.35, .75, -.4, 0, .2) }], [1.2, { hp: .05, cp: -.1, np: -.55 }], [1.7, { hp: -.12, cp: -.28, np: -1.0, jw: 1, ...arm(1, .9, 1.3, .5) }], [2.15, {}], [2.5, { _: 1 }]] },
   enrage: { name: 'Enrage', tell: [.3, 'red'], voice: [.62, () => sfx.enrage()], tremble: [.1, 2.1, .06], track: [[0, .5, 3]], decal: [0, .75, 4.4, 0],
-    ev: [[.75, b => { b.g.fx.ring(b.pos.x, b.pos.z, { R: 7.5, v: 10, h: 1.6 }); b.area(0, 4.4, { dmg: 5, kind: 'heavy', noParry: true }); b.g.shake(1.2); b.g.fx.rocks(b.pos.x, b.pos.z, 26, 7); b.g.note('Skarn is enraged'); }], [1.15, b => b.g.shake(.9)], [1.6, b => { b.g.shake(.9); b.g.fx.dust(b.pos.x, b.pos.z, 26, 6, .8, .4); }]],
+    ev: [[.75, b => { b.quake(b.pos.x, b.pos.z, { r0: .8, R: 7.5, v: 10, h: .95, dmg: 5, kind: 'heavy' }); b.g.shake(1.2); b.g.fx.rocks(b.pos.x, b.pos.z, 26, 7); b.g.note('Skarn is enraged'); }], [1.15, b => b.g.shake(.9)], [1.6, b => { b.g.shake(.9); b.g.fx.dust(b.pos.x, b.pos.z, 26, 6, .8, .4); }]],
     keys: [[0, { _: 1 }], [.6, { hy: -.55, hp: .85, cp: .75, np: .6, ...arms(.35, .6, .75) }], [.85, { hy: 0, hp: .05, cp: -.2, np: -.6, jw: 1.1, ...arms(1.35, 1.5, .1, .4, .2, .2) }], [1.7, { hy: .1, hp: -.2, cp: -.4, np: -1.05, jw: 1.2, ...arms(1.45, 1.75, -.35, .5, .2, 0) }], [2.1, {}], [2.6, { _: 1 }]] },
   // the two poses of the finishing cutscene; its timeline lives in cutscene.js
   finale: { dur: 99, keys: [[0, { _: 1 }], [.12, { hy: .02, hp: -.2, cp: -.3, np: -.55, jw: 1, ...arms(1.3, 1.9, -.2) }], [.7, { hy: -.74, hp: .45, cp: .4, np: .5, jw: .5, ...arms(.72, .3, .95) }], [.85, { hy: -.7 }], [1.0, { hy: -.76, hp: .4, cp: .35, np: .35, ...arms(.7, .24, .85) }]] },
@@ -107,9 +115,12 @@ const DEFS = {
     [2.1, { tp: 1.15, ty: -.62, fw: 1, flx: .38, fly: .35, flz: -.3, frx: -.38, fry: .3, frz: -.35, hp: .15, cp: .05, np: -.3, ...arms(.95, 2.3, .8) }], [2.2, { ty: -.68 }], [2.35, { tp: 1.2, ty: -.7, jw: .5 }], [3.2, { np: -.1, jw: .25 }]] },
 };
 export const BC = {}; for (const k in DEFS) BC[k] = makeClip(G0, DEFS[k]);
-export const MOVES = ['flurry', 'slam', 'combo', 'bite', 'pounce', 'spin', 'double', 'howl', 'grab', 'enrage', 'roar', 'triple', 'summon'];
+export const MOVES = ['flurry', 'slam', 'combo', 'bite', 'pounce', 'spin', 'double', 'howl', 'grab', 'enrage', 'roar', 'triple', 'summon', 'stampede'];
 const NAME = 'Skarn, Gnawer of Kings';
+const FAR = 7.2, FAR_T = .4, RUN_AT = 1.1; // metres and seconds away before he charges; length of the wind-up
+const QUAD = pose({ hy: -.5, hz: -.1, hp: 1.02, cp: .3, np: -.12, fw: 1, bz: .75, sz: .75 }, G0);
 const DEAD = new Set(['die', 'finale', 'skewer']);
+const RAGE_HP = .5; // enraging brings his health back up to this share of the maximum
 const TRIPLE = .35; // chance that a pounce leads into the triple slam
 const CRIT = .1, SHOCK = 1.25; // crit chance (double damage); damage multiplier while shocked
 
@@ -125,11 +136,11 @@ export class Boss {
     for (const m of this.furMats) m.emissive.setHex(0xff3010); for (const m of this.claws) m.emissive.setHex(0xff5a0a);
     this.doll?.dispose(); this.doll = null; this.blow = null;
     this.hp = this.hpMax = 1250; this.posture = 0; this.postT = 0; this.phase = 1; this.pos.set(0, 0, 5); this.vel.set(0, 0, 0); this.rig.yaw = Math.PI; this.state = 'stalk'; this.clip = null; this.t = 0; this.wait = 1.6; this.last = ''; this.queue = []; this.strafe = 1; this.strafeT = 0; this.air = null; this.riposted = false; this.speed = 0;
-    this.stains.clear(); this.wounds.reset(); this.shock = this.arcT = 0; this.wantRoar = false; this.burn = 0; this.push = V(); this.rate = 1; this.rig.S = 1; this.feed = 0; this.dripT = 0; this.poolT = 0; this.rig.resetFeet(); this.rig.blend = 1; this.rig.apply(G0, .001); this.eyeFlash = 0; this.eyeRed = 0; this.gl = [0, 0]; for (const t of this.trails) t.a = [];
+    this.stains.clear(); this.surge = this.crowT = 0; this.crowed = false; this.wounds.reset(); this.shock = this.arcT = 0; this.wantRoar = false; this.quad = this.gal = 0; this.farT = 0; this.runCool = 4; this.bleed = 0; this.burn = 0; this.push = V(); this.rate = 1; this.rig.S = 1; this.feed = 0; this.dripT = 0; this.poolT = 0; this.rig.resetFeet(); this.rig.blend = 1; this.rig.apply(G0, .001); this.eyeFlash = 0; this.eyeRed = 0; this.gl = [0, 0]; for (const t of this.trails) t.a = [];
   }
   get alive() { return !DEAD.has(this.state); }
   act(n, fade = .14) {
-    this.rig.fade(fade); this.state = n; this.clip = BC[n]; this.t = 0; this.hit = new Set(); this.evDone = new Set(); this.md = {}; if (!['stagger', 'die', 'throw', 'laugh', 'enrage', 'roar', 'daze'].includes(n)) { this.last = n; }
+    this.rig.fade(fade); this.state = n; this.clip = BC[n]; this.t = 0; this.hit = new Set(); this.evDone = new Set(); this.md = {}; if (!['stagger', 'die', 'throw', 'laugh', 'enrage', 'roar', 'daze', 'brake', 'taunt', 'triumph'].includes(n)) { this.last = n; }
     const c = this.clip, d = c.decal; if (d) this.dec = null;
   }
   stop(wait) { this.rig.fade(.2); this.state = 'stalk'; this.clip = null; this.wait = (this.g.pack.alive.length ? .7 : 0) + (wait ?? (this.phase === 3 ? rnd(.15, .5) : this.phase === 2 ? rnd(.25, .8) : rnd(.6, 1.35))); this.strafe = Math.random() < .5 ? -1 : 1; }
@@ -139,6 +150,7 @@ export class Boss {
   toP() { return Math.atan2(this.g.player.pos.x - this.pos.x, this.g.player.pos.z - this.pos.z); }
 
   choose() {
+    if (this.runCool <= 0 && this.dist() > FAR && this.g.player.free) { this.runCool = rnd(6, 9); this.queue = []; return 'stampede'; } // no leaping after a runner: he runs them down
     if (this.queue.length) return this.queue.shift();
     const d = this.dist() / this.rig.S, a = Math.abs(wrap(this.toP() - this.rig.yaw)), p2 = this.phase >= 2, heal = this.g.player.state === 'drink';
     const w = { flurry: d < 4.6 ? 3 : 0, combo: d < 4.4 ? 3 : 0, slam: d < 4.6 ? (p2 ? .8 : 2.2) : 0, double: d < 5 && p2 ? 2.4 : 0, bite: d > 1.8 && d < 5.4 ? 1.4 : 0, grab: d > 1.6 && d < 4.8 ? 1.6 : 0, pounce: d > 4.8 ? 4 : d > 3.4 ? .7 : 0, spin: a > 1.7 && d < 3.6 ? 9 : d < 1.9 ? .5 : 0 };
@@ -148,6 +160,7 @@ export class Boss {
   }
   update(h) {
     const g = this.g, R = this.rig, P = g.player; this.strafeT -= h; this.shock -= h; if (this.alive) this.wounds.update();
+    if (this.bleed > 0) { this.bleed -= h; if (this.alive && g.mode === 'play') { this.bleedT = (this.bleedT || 0) - h; if (this.bleedT < 0) { this.bleedT = .035; const c = this.rig.chest.getWorldPosition(v1); g.fx.drip(c.x + rnd(-.5, .5) * R.S, c.y - rnd(0, .5) * R.S, c.z + rnd(-.5, .5) * R.S); } this.sear(9 * h); } }
     if (this.burn > 0) { this.burn -= h; if (this.alive && g.mode === 'play') { this.burnT -= h; if (this.burnT < 0) { this.burnT = .5; sfx.burn(); } this.sear(15 * h); } }
     if (this.feed > 0 && this.alive) { // drain: health flows in over .8s while blood streams to its jaws
       const q = Math.min(this.feed, this.hpMax * .125 * h); this.feed -= q; this.hp = Math.min(this.hpMax, this.hp + q); this.mouth.getWorldPosition(v1); P.rig.chest.getWorldPosition(v2); const T = .35;
@@ -157,7 +170,7 @@ export class Boss {
     if (this.dripT < 0 && hurt > .15 && this.alive) { this.dripT = .09; this.rig.chest.getWorldPosition(v1); g.fx.drip(v1.x + rnd(-.4, .4), v1.y - .1, v1.z + rnd(-.4, .4)); }
     if (!this.alive && this.poolT > 0 && (this.poolT -= h) <= 0) { v3.copy(this.doll.chest); g.fx.splats.add(v3.x, v3.z, 5.2 * this.rig.S, { pool: true, t: 7 }); }
     if (this.postT > 0) this.postT -= h; else if (this.state !== 'stagger') this.posture = Math.max(0, this.posture - 5 * h);
-    if (this.doll) { /* limp */ } else if (this.state === 'stalk') this.stalk(h); else { this.rate = !this.alive || ['stagger', 'howl', 'laugh', 'enrage', 'daze', 'summon'].includes(this.state) ? 1 : this.state === 'triple' ? [1, 1.06, 1.14][this.phase - 1] : [1, 1.1, 1.36][this.phase - 1]; // triple: a jump must fit between waves
+    if (this.doll) { /* limp */ } else if (this.state === 'stalk') this.stalk(h); else { this.rate = !this.alive || ['stagger', 'howl', 'laugh', 'enrage', 'daze', 'summon', 'triumph'].includes(this.state) ? 1 : this.state === 'triple' ? [1, 1.06, 1.14][this.phase - 1] : [1, 1.1, 1.36][this.phase - 1]; // triple: a jump must fit between waves
       this.updateClip(h * this.rate); }
     if (this.doll) { this.t += h; this.doll.update(h); R.jaw.rotation.x = damp(R.jaw.rotation.x, .62, 3, h); this.eyeFlash = 0; return; }
     this.push.multiplyScalar(Math.exp(-6 * h)); this.pos.addScaledVector(this.vel, h).addScaledVector(this.push, h);
@@ -166,29 +179,36 @@ export class Boss {
     const p = this.target, c = this.clip, tm = g.time;
     if (c && c.tremble && this.t > c.tremble[0] && this.t < c.tremble[1]) { const k = c.tremble[2] * clamp((this.t - c.tremble[0]) * 4); p[I.cr] += Math.sin(tm * 61) * k; p[I.ry] += Math.sin(tm * 71) * k; p[I.ly] += Math.cos(tm * 67) * k; p[I.cp] += Math.sin(tm * 53) * k * .6; }
     if (this.state === 'daze' && this.t > .3 && this.t < 1.1) { p[I.nr] += Math.sin(this.t * 19) * .3; p[I.hr] += Math.sin(this.t * 7) * .09; p[I.hx] += Math.sin(this.t * 7) * .07; }
+    const q4 = this.state === 'stampede' || this.state === 'brake' && this.t < .55; this.quad = damp(this.quad, q4 ? 1 : 0, q4 ? 9 : 6, h); if (this.quad > .01) this.fours(p, h);
     if (this.state === 'laugh' && this.t > .3 && this.t < 2.2) { const q = Math.sin((this.t - .34) / .165 * Math.PI * 2); p[I.hy] += q * .045; p[I.cp] += q * .07; p[I.np] -= q * .09; p[I.jw] += q * .22; p[I.ry] += q * .09; p[I.ly] += q * .07; p[I.cr] += Math.sin(this.t * 9) * .05; }
-    if (this.state === 'enrage') { const u = clamp((this.t - .75) / 1.1); this.rig.S = 1 + .5 * smooth(u) + Math.sin(u * Math.PI * 5) * .05 * (1 - u); } // swells in heaves
+    if (this.state === 'enrage') { const u = clamp((this.t - .75) / 1.1); if (this.t > .75 && this.surge > 0) { const q = Math.min(this.surge, this.surgeRate * h); this.surge -= q; this.hp += q; } this.rig.S = 1 + .5 * smooth(u) + Math.sin(u * Math.PI * 5) * .05 * (1 - u); } // swells in heaves
     if (this.state === 'stagger' && this.t > .9) p[I.cp] += Math.sin(this.t * 5) * .05;
     if (c && c.hits && this.t > Math.max(...c.hits.map(x => x.t[1])) + .2) p[I.cp] += Math.sin(tm * 9) * .025; // panting in recovery
     R.apply(p, h); this.tail.rotation.z = Math.sin(tm * 2.6) * .35; if (this.clip) this.checkHits();
     if (P.state === 'held') { this.palm[1].getWorldPosition(v1); this.tips[1].getWorldPosition(v2); v1.lerp(v2, .5); P.carry(v1.x, v1.y - 1.38, v1.z, Math.atan2(this.pos.x - v1.x, this.pos.z - v1.z)); }
     this.eyeFlash = Math.max(0, this.eyeFlash - h * 1.7);
   }
+  get tame() { return !!this.g.practice && !this.g.armed; } // practice: he starts nothing himself until his attacks are switched on
   stalk(h) {
     const g = this.g, P = g.player, R = this.rig, d = this.dist() / R.S, to = this.toP(), diff = wrap(to - R.yaw), engaged = g.mode === 'play' && P.hp > 0;
+    if (P.hp <= 0 && !this.crowed && g.mode === 'dead') { this.queue = []; this.crowT = (this.crowT || 0) + h; if (this.crowT > .35) { this.crowed = true; this.act('triumph', .2); return; } }
     R.yaw = turn(R.yaw, to, (engaged ? 3 : .8) * h); let f = 0, s = 0;
+    const tame = this.tame; if (tame) { this.queue = []; this.wantRoar = false; this.farT = 0; this.wait = Math.max(this.wait, 1.2); }
     if (engaged && g.active) {
       this.wait -= h; if (this.strafeT < 0) { this.strafeT = rnd(1, 2.4); if (Math.random() < .5) this.strafe *= -1; }
       f = d > 7 ? 4.6 : d > 3.6 ? 2.2 : d < 2.2 ? -1.2 : 0; s = d < 7 ? this.strafe * 1.3 : 0; if (this.phase === 3) { f *= 1.35; s *= 1.3; }
-      if (this.phase === 1 && this.hp < this.hpMax * .5) { this.phase = 2; this.act('howl'); return; }
-      if (this.phase === 2 && this.hp < this.hpMax * .33) { this.enrage(); return; }
+      if (!tame && this.phase === 1 && this.hp < this.hpMax * .5) { this.phase = 2; this.act('howl'); return; }
+      if (!tame && this.phase === 2 && this.hp < this.hpMax * .33) { this.enrage(); return; }
+      this.runCool -= h; const away = this.dist(), up = P.free && !['knock', 'stunned'].includes(P.state); this.farT = away > FAR && up ? this.farT + h : Math.max(0, this.farT - h * 2);
+      if (this.farT > FAR_T && this.runCool <= 0 && !g.hold && !tame) { this.farT = 0; this.runCool = rnd(6, 9); this.act('stampede'); return; }
       if (this.wantRoar) { this.wantRoar = false; this.act('roar'); return; }
       if (g.force) { const m = g.force; g.force = null; if (m === 'enrage') { if (this.phase < 3) this.enrage(); } else this.act(m); return; }
-      if (this.wait <= 0 && !g.hold) { const m = this.choose(); if (m && (Math.abs(diff) < .8 || m === 'spin')) { this.act(m); return; } }
+      if (this.wait <= 0 && !g.hold && !tame) { const m = this.choose(); if (m && (Math.abs(diff) < .8 || m === 'spin')) { this.act(m); return; } }
     }
     const k = 1 - Math.exp(-5 * h), sy = Math.sin(R.yaw), cy = Math.cos(R.yaw); this.vel.x += (sy * f + cy * s - this.vel.x) * k; this.vel.z += (cy * f - sy * s - this.vel.z) * k;
   }
-  enrage() { this.phase = 3; this.queue = []; this.act('enrage'); }
+  // the surge is worked out once, as he starts: hits landed while he swells still count against it
+  enrage() { this.phase = 3; this.queue = []; this.surge = Math.max(0, this.hpMax * RAGE_HP - this.hp); this.surgeRate = this.surge / 1.1; this.act('enrage'); }
   loco() {
     const p = this.target, R = this.rig, sp = this.vel.length(), m = R.gaiting ? clamp(sp / 2.4, 0, 1.4) : 0, ph = R.phase * Math.PI * 2, tm = this.g.time, run = clamp((sp - 2.5) / 2.5); p.set(G0); const sw = Math.sin(ph) * m;
     p[I.hy] += Math.cos(ph * 2 + .6) * .06 * m; p[I.hr] += sw * .09; p[I.hw] += sw * .13; p[I.cw] -= sw * .22; p[I.cr] -= sw * .06; p[I.rz] += sw * .42; p[I.lz] -= sw * .42; p[I.ry] += Math.abs(sw) * .12; p[I.ly] += Math.abs(sw) * .12; p[I.hp] += run * .22; p[I.jw] += run * .3;
@@ -207,7 +227,9 @@ export class Boss {
     for (const k of c.track || []) if (t > k[0] && t < k[1]) R.yaw = turn(R.yaw, this.toP(), k[2] * h);
     if (this.state === 'throw' && this.throwYaw != null && t > .5 && t < 1.2) R.yaw = turn(R.yaw, this.throwYaw, 1.4 * h);
     if (c.spin) R.yaw += rootSpeed([c.spin], t) * h;
-    if (this.air) { const a = this.air; a.t += h; const u = clamp(a.t / a.T); this.pos.x = lerp(a.x0, a.x1, u); this.pos.z = lerp(a.z0, a.z1, u); this.pos.y = 4 * a.H * u * (1 - u); this.vel.set(0, 0, 0); if (u >= 1) { this.pos.y = 0; this.air = null; } }
+    if (this.state === 'stampede') { this.gallop(h); return; }
+    if (this.state === 'brake') this.vel.multiplyScalar(Math.exp(-3.4 * h));
+    else if (this.air) { const a = this.air; a.t += h; const u = clamp(a.t / a.T); this.pos.x = lerp(a.x0, a.x1, u); this.pos.z = lerp(a.z0, a.z1, u); this.pos.y = 4 * a.H * u * (1 - u); this.vel.set(0, 0, 0); if (u >= 1) { this.pos.y = 0; this.air = null; } }
     else { // lunges close to a set gap from the player rather than a fixed distance
       const s = rootSpeed(c.move, t, (m, i) => this.md[i] ??= clamp(this.dist() - m[3] * R.S, .15, m[2] * R.S)) * this.rate, k = 1 - Math.exp(-35 * h); this.vel.x += (Math.sin(R.yaw) * s - this.vel.x) * k; this.vel.z += (Math.cos(R.yaw) * s - this.vel.z) * k;
     }
@@ -216,14 +238,41 @@ export class Boss {
     if (t >= c.dur && this.alive) { const s = this.state; if (s === 'throw') { this.act('laugh', .22); return; } if (s === 'laugh') { this.stop(.9); return; } if (this.phase >= 2 && !this.queue.length && s === 'pounce' && Math.random() < .5) this.queue.push('combo'); this.stop(this.queue.length ? .05 : undefined); }
   }
   wave() { const Z = this.rig.S, p = this.fwd(.4 * Z), x = p.x, z = p.z, y = this.rig.yaw, fx = this.g.fx; fx.ring(x, z, { r0: .8 * Z, R: 6.8 * Z, v: 19 * Z, h: 2.1 * Z, arc: [y, .56] }); this.mouth.getWorldPosition(v1); for (let i = 0; i < 12; i++) { const a = y + rnd(-.5, .5), v = rnd(6, 15); fx.p(v1.x, v1.y, v1.z, Math.sin(a) * v, rnd(-2.5, 1.5), Math.cos(a) * v, { l: rnd(.3, .6), s: .15, s1: rnd(.5, 1.1), c: [.62, .56, .47], a: .35, d: 1.5 }); } }
+  // charge: hard to turn at speed and fully committed up close, so a late sidestep beats it
+  gallop(h) {
+    const P = this.g.player, R = this.rig, g = this.g, S = R.S, t = this.t - RUN_AT; if (t < 0) { this.vel.multiplyScalar(Math.exp(-12 * h)); this.passed = 0; if (this.t > .4 && Math.random() < h * 16) g.fx.dust(this.pos.x + Math.sin(R.yaw) * S - Math.cos(R.yaw) * .5 * S, this.pos.z + Math.cos(R.yaw) * S + Math.sin(R.yaw) * .5 * S, 2, 1.8, .4, .4); return; }
+    if (!this.hit.has('go')) { this.hit.add('go'); sfx.snarl(.9); g.shake(.3); g.fx.dust(this.pos.x, this.pos.z, 18, 4, .7, .45); }
+    const dx = P.pos.x - this.pos.x, dz = P.pos.z - this.pos.z, d = Math.hypot(dx, dz), sy = Math.sin(R.yaw), cy = Math.cos(R.yaw), ahead = dx * sy + dz * cy; if (d > 3.6 * S && ahead > 0) R.yaw = turn(R.yaw, this.toP(), 1.15 * h);
+    const v = Math.min(1, .25 + t * 1.7) * (this.phase === 3 ? 14 : 11.5), k = 1 - Math.exp(-14 * h); this.vel.x += (sy * v - this.vel.x) * k; this.vel.z += (cy * v - this.vel.z) * k;
+    const nx = this.pos.x + sy * .95 * S - P.pos.x, nz = this.pos.z + cy * .95 * S - P.pos.z; // head and shoulders do the ramming
+    if (!this.hit.has('ram') && P.pos.y < 1.15 * S && Math.hypot(nx, nz) < .62 * S + .34) { const r = P.take({ x: this.pos.x, z: this.pos.z, dmg: 30, kind: 'heavy' }); if (r !== 'miss') { this.hit.add('ram'); sfx.thud(1); g.shake(.8); if (r === 'hit') P.push.multiplyScalar(1.5); if (r === 'parry') { this.rig.flinch(-7, 0, 3); this.addPosture(38); } if (this.state === 'stampede') { this.act('brake', .12); this.vel.multiplyScalar(r === 'hit' ? .6 : .3); } return; } }
+    if (ahead < -.8 * S) this.passed += h; const rad = Math.hypot(this.pos.x, this.pos.z), out = this.pos.x * sy + this.pos.z * cy > 0;
+    if (this.passed > .12 || t > 2.8 || rad > 16 - 1.5 * S - .9 && out) { this.act('brake', .12); g.fx.dust(this.pos.x, this.pos.z, 26, 4.5, .8, .5); sfx.roll(); }
+  }
+  // four-legged pose: hands become front feet, hind legs bound together, spine flexes. Planted limbs track the ground exactly.
+  fours(p, h) {
+    const S = this.rig.S, v = this.vel.length() / S, m = clamp(v / 4), w = this.quad, q = this.qp ||= new Float32Array(NC); q.set(QUAD); const brake = this.state === 'brake', stride = lerp(1.6, 4.3, clamp(v / 10)), duty = lerp(.6, .3, clamp(v / 9)), old = this.gal; if (!brake) this.gal += v * h / stride; const G = this.gal * Math.PI * 2;
+    const leg = (off, z0, lift) => { const u = ((this.gal + off) % 1 + 1) % 1, L = Math.min(stride * duty, 1.5); if (u < duty) return [L * (.5 - u / duty) + z0, 0]; const k = (u - duty) / (1 - duty); return [L * (-.5 + smooth(k)) + z0, Math.sin(k * Math.PI) * lift]; };
+    for (const off of [0, .1, .5, .62]) if (m > .3 && Math.floor(this.gal + off) !== Math.floor(old + off)) { sfx.bigStep(.8); this.g.shake(.13); this.g.fx.dust(this.pos.x + rnd(-.5, .5), this.pos.z + rnd(-.5, .5), 5, 2.4, .5, .4); }
+    const set = (o, x, y, z) => { q[I[o + 'x']] = x; q[I[o + 'y']] = y; q[I[o + 'z']] = z; }, A = m > .05 && !brake, hl = A ? leg(.0, -.12, .42) : [.16, 0], hr = A ? leg(.1, -.12, .42) : [-.34, 0], fl = A ? leg(.5, .98, .5) : [1.12, 0], fr = A ? leg(.62, .98, .5) : [.92, 0];
+    if (this.state === 'stampede' && !A && this.t > .4) { const s = (this.t * 2.6) % 1; fr[0] += s < .4 ? .3 - s * 1.5 : -.3 + (s - .4); fr[1] += s < .4 ? 0 : Math.sin((s - .4) / .6 * Math.PI) * .28; } // paws at the ground
+    set('fl', .34, hl[1], hl[0]); set('fr', -.34, hr[1], hr[0]); set('l', .46, .13 + fl[1], fl[0]); set('r', -.46, .13 + fr[1], fr[0]);
+    if (A) { q[I.hp] += Math.sin(G + .5) * .17 * m; q[I.cp] -= Math.sin(G + .5) * .2 * m; q[I.hy] += Math.cos(G * 1 - 1.2) * .1 * m; q[I.np] += Math.sin(G + 1.2) * .08 * m; q[I.jw] = p[I.jw] + .15; q[I.hr] = Math.sin(G) * .04; } else q[I.jw] = p[I.jw]; if (brake) { q[I.hz] = -.3; q[I.hy] = -.62; q[I.hp] = .85; q[I.lz] += .2; q[I.rz] += .2; }
+    for (let i = 0; i < NC; i++) p[i] = lerp(p[i], q[i], w);
+  }
   leap(T, H) { const P = this.g.player, x = P.pos.x + P.vel.x * .22, z = P.pos.z + P.vel.z * .22, dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz) || 1, Z = this.rig.S, L = clamp(d - Z, .5, 9.5); this.air = { t: 0, T, H, x0: this.pos.x, z0: this.pos.z, x1: this.pos.x + dx / d * L, z1: this.pos.z + dz / d * L }; this.rig.yaw = Math.atan2(dx, dz); const e = { x: this.air.x1 + Math.sin(this.rig.yaw) * Z, y: 0, z: this.air.z1 + Math.cos(this.rig.yaw) * Z }; this.g.fx.decal(() => e, 2.3 * Z, T / this.rate); this.g.fx.dust(this.pos.x, this.pos.z, 14, 3, .5); sfx.bark(); sfx.heavySwing(); }
   area(fw, r, o) { const c = this.fwd(fw), P = this.g.player; if (Math.hypot(P.pos.x - c.x, P.pos.z - c.z) < r + .15 && P.pos.y < 1) return P.take({ x: this.pos.x, z: this.pos.z, ...o }); }
+  // A shockwave along the ground. Only a jump clears it: a roll or a raised shield does not.
+  quake(x, z, o) {
+    const p = this.g.player.pos, gap = Math.hypot(p.x - x, p.z - z) - o.r0; if (o.rim && gap > -.3 && gap < .5) { this.g.fx.ring(x, z, o); return; } // born right at his toes: no time to react, so it does not count
+    this.g.fx.ring(x, z, { ...o, hit: R => { const P = this.g.player; if (Math.abs(Math.hypot(P.pos.x - x, P.pos.z - z) - R.r) > .3 || P.pos.y >= .4 || P.airborne && P.vy > 0) return; if (P.take({ x, z, dmg: o.dmg, kind: o.kind || 'light', wave: true }) !== 'miss') R.done = true; } });
+  }
   slam(fw, r, dmg, wave, pow = 1) {
     fw *= this.rig.S; r *= this.rig.S;
     const c = this.fwd(fw), x = c.x, z = c.z, g = this.g; sfx.slam(); g.shake(1.1 * pow); g.stop(.05); g.fx.rocks(x, z, 22 * pow | 0, 6.5); g.fx.dust(x, z, 26, 5, .8, .5);
     const res = this.area(fw, r, { dmg, kind: 'heavy' }); if (res === 'parry') this.addPosture(26);
     const W = { R: 10.5, dmg: 15, h: .7, ...wave };
-    if (wave) g.fx.ring(x, z, { r0: r * .8, R: W.R, v: 10.5, h: W.h, hit: R => { const P = g.player; if (Math.abs(Math.hypot(P.pos.x - x, P.pos.z - z) - R.r) < .3 && P.pos.y < .4) { /* jumpable */ const q = P.take({ x, z, dmg: W.dmg, kind: 'light' }); if (q !== 'miss') R.done = true; } } });
+    if (wave) this.quake(x, z, { r0: r + .3, v: 10.5, rim: true, ...W }); // it starts at the edge of the slam, so whoever dodged that inside the circle is not caught twice
     else g.fx.ring(x, z, { r0: .8, R: r + .6, v: 9, h: .5 });
   }
   squeeze() { const P = this.g.player; if (P.state !== 'held') return; const at = P.rig.chest.getWorldPosition(V()); this.g.fx.blood(at, V(0, -.2, 0), 50); P.stains.splash(at, .8, .5); this.stains.splash(at, .8, .35); sfx.flesh(true); sfx.splat(false); this.g.shake(.4); P.dent(at, V(0, -.4, 0), .35, false); P.hurtHp(10); this.aimThrow(); }
@@ -232,6 +281,7 @@ export class Boss {
   release() { const P = this.g.player; if (P.state !== 'held') return; const y = this.throwYaw ?? this.rig.yaw; P.hurl(Math.sin(y) * 16, 3.6, Math.cos(y) * 16); sfx.heavySwing(); this.g.slow(.45, .16); sfx.bark(); this.g.shake(.7); }
   // fire: 15 at once, then 15 a second while he burns. Shock boosts it like any other damage, and it can finish him.
   ignite() { const fresh = this.burn <= 0; this.burn = BURNS; if (!fresh || !this.alive) return; this.burnT = .5; sfx.burn(); if (!this.clip) sfx.growl(.4); this.rig.flinch(1.5, rnd(-3, 3), 0); this.sear(15); }
+  wound() { if (this.bleed <= 0) this.g.note('Skarn is bleeding'); this.bleed = 5; } // cyclone: 9 a second for 5s, topped up by each hit
   sear(d) { if (this.shock > 0) d *= SHOCK; this.hp -= d; this.g.dealt(d); if (this.hp <= 0) this.kill(); }
   kill() { const g = this.g; this.hp = 0; this.air = null; this.poolT = 1.8; g.fx.clear(); this.queue = []; if (this.dec) this.dec.dead = true;
     if (g.mode === 'play') { this.poolT = 0; this.pos.y = 0; this.push.set(0, 0, 0); this.vel.set(0, 0, 0); this.act('finale', .1); sfx.yelp(); sfx.die(); g.pack.scatter(); g.slow(.3, .9); g.onWin(); return; } // cutscene takes it from here
@@ -259,13 +309,13 @@ export class Boss {
     if (o.cap) { const s = P.state, y0 = P.rig.yaw, big = c.big || crit, stab = s === 'dash' || s === 'riposte', up = ['light3', 'heavy', 'airHeavy'].includes(s); // the cut follows the swing
       this.wounds.cut(o.cap, at, up ? V(rnd(-.3, .3), 1, rnd(-.3, .3)) : V(Math.cos(y0), s === 'light2' ? .2 : -.4 + rnd(-.15, .15), -Math.sin(y0)), stab ? .24 : big ? rnd(.6, .78) : rnd(.4, .56), stab ? .17 : big ? .19 : .13, stab); }
     g.fx.blood(at, V(dir.x * .6 - Math.sin(P.rig.yaw) * .7, .35, dir.z * .6 - Math.cos(P.rig.yaw) * .7), c.crit ? 90 : 35); g.fx.blood(at, dir, c.crit ? 170 : c.big ? 110 : 70); // back towards the knight, and along the cut
-    g.fx.gush(part || this.rig.chest, at, c.crit ? 1.8 : c.big ? 1 : .6); this.stains.splash(at, c.crit ? 1.1 : c.big ? .8 : .62, c.crit ? .8 : c.big ? .55 : .42); sfx.splat(c.big); sfx.flesh(c.big); g.stop(c.crit ? .2 : c.big ? .11 : .065); g.shake(c.crit ? .9 : c.big ? .5 : .28);
+    g.fx.gush(part || this.rig.chest, at, c.crit ? 1.8 : c.big ? 1 : .6); this.stains.splash(at, c.crit ? 1.1 : c.big ? .8 : .62, c.crit ? .8 : c.big ? .55 : .42); sfx.splat(c.big); sfx.flesh(c.big); g.stop(c.stop ?? (c.crit ? .2 : c.big ? .11 : .065)); g.shake(c.crit ? .9 : c.big ? .5 : .28);
     const y = this.rig.yaw, side = dir.x * Math.cos(y) - dir.z * Math.sin(y), fr = dir.x * Math.sin(y) + dir.z * Math.cos(y), k = c.big ? 1.6 : 1; this.rig.flinch(fr * 2.6 * k, side * 4.2 * k, -side * 2.2 * k);
     if (!this.clip) { this.vel.addScaledVector(dir, c.big ? 1.6 : .7); this.vel.y = 0; }
     if (this.hp <= 0) { this.blow = V(dir.x, 0, dir.z).normalize().multiplyScalar(c.crit || c.big || crit ? 5.5 : 3.4); this.kill(); return; }
     this.addPosture(post);
     if (crit && this.state !== 'roar') { this.wantRoar = true; // breaks off what it was doing, unless it cannot
-      if (!o.blunt && !this.air && !['stagger', 'throw', 'howl', 'enrage', 'stalk'].includes(this.state) && P.state !== 'held') { this.wantRoar = false; this.queue = []; if (this.dec) this.dec.dead = true; this.act('roar', .1); } }
+      if (!o.blunt && !this.air && !this.tame && !['stagger', 'throw', 'howl', 'enrage', 'stalk'].includes(this.state) && P.state !== 'held') { this.wantRoar = false; this.queue = []; if (this.dec) this.dec.dead = true; this.act('roar', .1); } }
     if (o.blunt && !this.air && !['stagger', 'throw', 'howl', 'enrage'].includes(this.state)) { this.queue = []; if (this.dec) this.dec.dead = true; this.act('daze', .06); g.note('Dazed'); }
     if (c.crit) sfx.yelp(); else if (Math.random() < .25) sfx.growl(.3);
   }

@@ -2,7 +2,8 @@
 import * as T from 'three';
 import { Rig, limb, V, rnd, lerp, clamp } from './rig.js';
 import { Stains } from './blood.js';
-import { makeSkull, detailFace, makeTree, detailKnight } from './detail.js';
+import { wind, swayTree } from './wind.js';
+import { makeSkull, detailFace, makeTree, detailKnight, makeRibcage, makeBoneLitter, makeAxe } from './detail.js';
 
 const std = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: .8, ...o });
 function add(parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s) {
@@ -15,13 +16,13 @@ const box = (x, y, z) => new T.BoxGeometry(x, y, z);
 
 // ---------- knight ----------
 export function makeKnight(scene) {
-  const rig = new Rig({ pivot: .95, hipH: .93, spine: .2, neckY: .42, neckZ: .01, shW: .225, shY: .32, ua: .3, fa: .29, hipW: .1, th: .45, sh: .45, hockY: .09, hockZ: 0,
-    stance: [.15, .15], walk: 1.6, run: 4.6, strideW: 1.35, strideR: 2.7, liftW: .1, liftR: .3, kick: .17, heel: .12, stepMin: .3, stepT: .17, flK: 260, flC: 17 }, scene);
+  const rig = new Rig({ pivot: .95, hipH: .93, spine: .2, neckY: .42, neckZ: .01, shW: .225, shY: .32, ua: .3, fa: .29, hipW: .118, th: .45, sh: .45, hockY: .09, hockZ: 0,
+    stance: [.165, .15], walk: 1.6, run: 4.6, strideW: 1.35, strideR: 2.7, liftW: .1, liftR: .3, kick: .17, runDuty: .35, lead: .34, heel: .12, stepMin: .3, stepT: .17, flK: 260, flC: 17 }, scene);
   const steel = std(0x9aa0a3, { metalness: .75, roughness: .38 }), dark = std(0x3b3a3d, { metalness: .5, roughness: .55 }), cloth = std(0x7c1a1d, { roughness: .95 }), leather = std(0x4a3426), mail = std(0x5c5d61, { metalness: .5, roughness: .65 });
   // hips + skirt
-  add(rig.hips, cyl(.165, .15, .2), mail, 0, .04); add(rig.hips, cyl(.175, .175, .055), leather, 0, .1); add(rig.hips, box(.07, .06, .03), steel, 0, .1, .17);
+  add(rig.hips, cyl(.172, .182, .22), mail, 0, .03); add(rig.hips, cyl(.175, .175, .055), leather, 0, .1); add(rig.hips, box(.07, .06, .03), steel, 0, .1, .17);
   add(rig.hips, box(.2, .36, .025), cloth, 0, -.12, .16, -.12); add(rig.hips, box(.22, .32, .025), cloth, 0, -.11, -.16, .12);
-  const tassets = []; for (const s of [1, -1]) tassets.push(add(rig.hips, box(.03, .2, .2), steel, s * .18, -.03, 0, 0, 0, s * .25));
+  const tassets = []; for (const s of [1, -1]) tassets.push(add(rig.hips, box(.03, .2, .2), steel, s * .205, -.03, 0, 0, 0, s * .25));
   // torso
   add(rig.chest, cyl(.215, .16, .34, 12), steel, 0, .15, 0, 0, 0, 0, [1.08, 1, .8]); add(rig.chest, sph(.2), steel, 0, .27, .01, 0, 0, 0, [1.15, .62, .85]);
   add(rig.chest, box(.02, .3, .03), dark, 0, .16, .165); add(rig.chest, cyl(.085, .13, .1), mail, 0, .38);
@@ -34,8 +35,9 @@ export function makeKnight(scene) {
     f.ua.add(limb(.3, .06, .052, mail)); f.fa.add(limb(.27, .055, .043, steel)); add(f.fa, sph(.062), steel);
     f.pauldron = [add(f.ua, sph(.125), steel, 0, .02, 0, 0, 0, 0, [1, .85, 1]), add(f.ua, cyl(.075, .1, .1), steel, 0, .1)];
     add(f.hand, box(.075, .085, .085), dark);
-    f.th.add(limb(.45, .092, .07, mail)); add(f.th, cyl(.075, .095, .26), steel, 0, .2, .01); f.sh.add(limb(.4, .066, .048, steel)); add(f.sh, sph(.076), steel, 0, 0, .012);
-    add(f.ft, box(.1, .07, .2), steel, 0, .04, .05); add(f.ft, sph(.05), steel, 0, .035, .15, 0, 0, 0, [1, .7, 1.2]);
+    // heavy thighs, a real calf behind the shin, solid ankles
+    f.th.add(limb(.45, .122, .09, mail, 12)); add(f.th, cyl(.094, .124, .31, 14), steel, 0, .2, .012); f.sh.add(limb(.4, .084, .062, steel, 12)); add(f.sh, sph(.08, 12, 9), steel, 0, .135, -.03, 0, 0, 0, [.94, 1.7, .86]); add(f.sh, sph(.094, 12, 9), steel, 0, 0, .012);
+    add(f.ft, box(.11, .062, .23), steel, 0, .038, .05); add(f.ft, sph(.063), steel, 0, .04, .165, 0, 0, 0, [1, .72, 1.2]); add(f.ft, sph(.066), steel, 0, .06, -.045, 0, 0, 0, [.95, .95, 1]);
   }
   // sword: blade along +Y, edge along Z
   const sword = new T.Group(); rig.side[1].hand.add(sword);
@@ -45,7 +47,7 @@ export function makeKnight(scene) {
   // charged-sword halo: two soft shells around the blade
   const halo = [[2.1, 1.03, .3], [4, 1.07, .15]].map(([w, l, a]) => { const m = new T.Mesh(bg, new T.MeshBasicMaterial({ color: 0x2f86ff, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); m.position.y = .07; m.scale.set(w * 1.6, l, w); m.userData.a = a; m.visible = false; sword.add(m); return m; });
   add(sword, box(.035, .035, .24), dark, 0, .085); add(sword, cyl(.017, .017, .2, 8), leather, 0, -.01); add(sword, sph(.03), dark, 0, -.13);
-  const flask = add(rig.side[1].hand, sph(.055), std(0xff9a2e, { emissive: 0xff7a10, emissiveIntensity: 1.6 }), 0, .06, 0, 0, 0, 0, [1, 1.25, 1]); add(flask, cyl(.02, .02, .06), leather, 0, .06); flask.visible = false;
+  const flask = add(rig.side[1].hand, sph(.055), std(0x3fdc58, { emissive: 0x22ff48, emissiveIntensity: 1.2 }), 0, .06, 0, 0, 0, 0, [1, 1.25, 1]); add(flask, cyl(.02, .02, .06), leather, 0, .06); flask.visible = false;
   // shield: faces +Z
   const shield = new T.Group(); rig.side[0].hand.add(shield); shield.position.z = .06;
   const ss = new T.Shape(); ss.moveTo(-.25, .3); ss.quadraticCurveTo(0, .37, .25, .3); ss.lineTo(.25, 0); ss.quadraticCurveTo(.2, -.28, 0, -.42); ss.quadraticCurveTo(-.2, -.28, -.25, 0); ss.lineTo(-.25, .3);
@@ -55,7 +57,8 @@ export function makeKnight(scene) {
   add(shield, sph(.065), steel, 0, .02, .05, 0, 0, 0, [1, 1, .55]); add(shield, box(.028, .54, .014), steel, 0, -.03, .044); add(shield, box(.36, .028, .014), steel, 0, .06, .032);
   const tip = new T.Object3D(), hilt = new T.Object3D(); tip.position.y = 1.05; hilt.position.y = .12; sword.add(tip, hilt);
   const { feathers } = detailKnight(rig, { steel, dark, cloth, leather, mail, sword, shield, plume });
-  const cape = makeCape(scene, rig, cloth); return { rig, sword, shield, flask, tip, hilt, cape, bladeMat, halo, stains: new Stains([rig.root], cape.mesh, { armour: (sword.traverse(m => { m.userData.noWear = true; }), [rig.root]) }),
+  const axe = makeAxe({ dark, leather }), axeTip = new T.Object3D(), axeHilt = new T.Object3D(); axeTip.position.y = 1.12; axeHilt.position.y = .45; axe.add(axeTip, axeHilt); rig.chest.add(axe); axe.traverse(m => { m.userData.noWear = true; });
+  const cape = makeCape(scene, rig, cloth); return { rig, axe, axeTip, axeHilt, sword, shield, flask, tip, hilt, cape, bladeMat, halo, stains: new Stains([rig.root], cape.mesh, { armour: (sword.traverse(m => { m.userData.noWear = true; }), [rig.root]) }),
     // pieces that come off under repeated hard hits, in order
     loose: [{ at: 2, m: rig.side[1].pauldron }, { at: 3, m: [plume, ...feathers] }, { at: 4, m: [tassets[0]] }, { at: 5, m: rig.side[0].pauldron }, { at: 6, m: [tassets[1]] }] };
 }
@@ -64,17 +67,19 @@ function makeCape(scene, rig, mat) { // verlet cloth pinned to the shoulders
   const m = new T.Mesh(g, mat.clone()); m.material.side = T.DoubleSide; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; scene.add(m);
   const pin = (i, o) => o.set((i / (W - 1) - .5) * .42, .36 - Math.abs(i / (W - 1) - .5) * .06, -.15).applyMatrix4(rig.chest.matrixWorld);
   const reset = () => { for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const v = P[j * W + i] || (P[j * W + i] = V()); pin(i, v); v.y -= j * rest * .95; v.x -= Math.sin(rig.yaw) * j * .02; v.z -= Math.cos(rig.yaw) * j * .02; (O[j * W + i] || (O[j * W + i] = V())).copy(v); } };
-  const d = V(), c = V(), n = V(); let time = 0;
+  const d = V(), c = V(), n = V(), inv = new T.Matrix4(); let time = 0; const UNDER = -.215; // gear slung on the back holds the cloth in behind it
   const link = (a, b, L, pa) => { d.subVectors(P[b], P[a]); const l = d.length() || 1e-5, k = (l - L) / l; if (pa) P[b].addScaledVector(d, -k); else { P[a].addScaledVector(d, k * .5); P[b].addScaledVector(d, -k * .5); } };
   return {
     mesh: m, reset, update(h) {
       if (!P.length) reset(); if (h <= 0) return; time += h; const dr = Math.exp(-4.2 * h);
-      for (let k = W; k < P.length; k++) { const v = P[k], o = O[k]; d.subVectors(v, o).multiplyScalar(dr); if (d.lengthSq() > .04) d.setLength(.2); o.copy(v); v.add(d); v.y -= 11 * h * h; v.x += (Math.sin(time * 1.7 + k) * .7 + .9) * h * h; v.z += Math.cos(time * 1.3 + k * .4) * .8 * h * h; }
-      const cols = [[rig.chest, 0, .2, .0, .235], [rig.chest, 0, .02, 0, .2], [rig.hips, 0, -.05, 0, .215], [rig.side[0].th, 0, .25, 0, .13], [rig.side[1].th, 0, .25, 0, .13], [rig.side[0].sh, 0, .15, 0, .1], [rig.side[1].sh, 0, .15, 0, .1]];
+      for (let k = W; k < P.length; k++) { const v = P[k], o = O[k]; d.subVectors(v, o).multiplyScalar(dr); if (d.lengthSq() > .04) d.setLength(.2); o.copy(v); v.add(d); v.y -= 11 * h * h; const row = k / W | 0, u = row / (H - 1), wave = Math.sin(time * 9.5 - row * 1.05 + (k % W) * .35), G = wind.gust * u; // a billow that runs down the cloth, stronger towards the hem
+        v.x += (wind.x * 5.4 - wind.z * wave * 8) * (.35 + u) * h * h; v.z += (wind.z * 5.4 + wind.x * wave * 8) * (.35 + u) * h * h; v.y += (1.2 + Math.sin(time * 12.3 - row * 1.4) * 7) * G * h * h; }
+      const cols = [[rig.chest, 0, .2, .0, .235], [rig.chest, 0, .02, 0, .2], [rig.hips, 0, -.05, 0, .215], [rig.side[0].th, 0, .25, 0, .155], [rig.side[1].th, 0, .25, 0, .155], [rig.side[0].sh, 0, .15, 0, .125], [rig.side[1].sh, 0, .15, 0, .125]];
       for (let it = 0; it < 4; it++) {
         for (let i = 0; i < W; i++) pin(i, P[i]);
         for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i; if (j) link(k - W, k, rest, j === 1); if (i && j) link(k - 1, k, .07 + j * .006); }
         for (const [o, x, y, z, r] of cols) { c.set(x, y, z).applyMatrix4(o.matrixWorld); for (let k = W; k < P.length; k++) { n.subVectors(P[k], c); const l = n.length(); if (l < r) P[k].copy(c).addScaledVector(n, r / (l || 1)); } }
+        if (this.press) { inv.copy(rig.chest.matrixWorld).invert(); for (let k = W; k < P.length; k++) { c.copy(P[k]).applyMatrix4(inv); if (c.z > UNDER) continue; for (const [x0, y0, x1, y1, r] of this.press) { const ex = x1 - x0, ey = y1 - y0, u = clamp(((c.x - x0) * ex + (c.y - y0) * ey) / (ex * ex + ey * ey)); if (Math.hypot(c.x - x0 - ex * u, c.y - y0 - ey * u) < r) { c.z = UNDER; P[k].copy(c.applyMatrix4(rig.chest.matrixWorld)); break; } } } }
         for (let k = W; k < P.length; k++) if (P[k].y < .03) P[k].y = .03;
       }
     },
@@ -99,10 +104,10 @@ export function fur(part, o) {
     for (let k = 0; k < 3; k++) for (const [v, isT] of [[b[k], 0], [b[(k + 1) % 3], 0], [t, 1]]) { pos.push(v.x, v.y, v.z); nor.push(n.x + dir.x * .3 * isT, n.y + dir.y * .3 * isT, n.z + dir.z * .3 * isT); const c = isT ? C2 : C; col.push(c.r * (isT ? 1 : .55), c.g * (isT ? 1 : .55), c.b * (isT ? 1 : .55)); tip.push(isT * len); }
   }
   const g = new T.BufferGeometry(), A = (k, a, s) => g.setAttribute(k, new T.Float32BufferAttribute(a, s)); A('position', pos, 3); A('normal', nor, 3); A('color', col, 3); A('tip', tip, 1);
-  const sway = { value: V() }, mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: T.DoubleSide });
-  mat.onBeforeCompile = s => { s.uniforms.uSway = sway; s.vertexShader = 'attribute float tip; uniform vec3 uSway;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + uSway * tip;'); };
+  const sway = { value: V() }, rip = { value: V() }, mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: T.DoubleSide });
+  mat.onBeforeCompile = s => { s.uniforms.uSway = sway; s.uniforms.uRip = rip; s.uniforms.wt = wind.uni.t; s.vertexShader = 'attribute float tip; uniform vec3 uSway,uRip; uniform float wt;\n' + s.vertexShader.replace('#include <begin_vertex>', 'float rp=dot(position,vec3(7.,9.,8.)); vec3 transformed = position + (uSway + uRip*(sin(wt*8.-rp)+.5*sin(wt*13.7-rp*2.1))) * tip * (1.+tip*.8);'); };
   const m = new T.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; part.add(m);
-  furParts.push({ m, sway, lag: null, vel: V(), k: o.k || 120 });
+  furParts.push({ m, sway, rip, lag: null, vel: V(), k: o.k || 120 });
   return mat;
 }
 const _a = V(), _q = new T.Quaternion(); let furTime = 0;
@@ -111,8 +116,8 @@ export function updateFur(h) {
   furParts.forEach((f, i) => {
     f.m.getWorldPosition(_a); if (!f.lag) f.lag = _a.clone();
     for (let s = 0; s < 2; s++) { const hh = h / 2; f.vel.addScaledVector(_a.clone().sub(f.lag), f.k * hh).multiplyScalar(Math.exp(-9 * hh)); f.lag.addScaledVector(f.vel, hh); }
-    _a.subVectors(f.lag, _a).multiplyScalar(2.2).clampLength(0, 1.1); _a.x += Math.sin(furTime * 2.1 + i) * .09 + .06; _a.z += Math.cos(furTime * 1.6 + i) * .07;
-    f.sway.value.copy(_a.applyQuaternion(f.m.getWorldQuaternion(_q).invert()));
+    _a.subVectors(f.lag, _a).multiplyScalar(2.2).clampLength(0, 1.1); const fw = .4 + .12 * Math.sin(furTime * 5.3 + i * 1.7); _a.x += wind.x * fw + Math.sin(furTime * 2.1 + i) * .06; _a.z += wind.z * fw + Math.cos(furTime * 1.6 + i) * .05;
+    f.sway.value.copy(_a.applyQuaternion(f.m.getWorldQuaternion(_q).invert())); f.rip.value.set(wind.x, wind.gust * .35, wind.z).multiplyScalar(.42).applyQuaternion(_q); // _q is world to local here
   });
 }
 
@@ -242,10 +247,12 @@ export function makeArena(scene) {
     if (R() < .7) for (let k = 0; k < 3; k++) add(scene, new T.DodecahedronGeometry(R(.15, .45), 0), stone, Math.cos(a + R(-.12, .12)) * (RAD + R(.8, 1.6)), .1, Math.sin(a + R(-.12, .12)) * (RAD + R(.8, 1.6)), R(3), R(3)); }
   // giant ribcages, bone piles
   const bone = std(0xcfc4a8, { roughness: .8 });
-  for (const [a, r, s] of [[.7, 23, 1.6], [2.9, 25, 2.1], [4.9, 22, 1.3]]) for (let k = 0; k < 6; k++) for (const e of [1, -1]) { const t = new T.Mesh(new T.TorusGeometry(2.1 * s * (1 - Math.abs(k - 2.3) * .09), .11 * s, 6, 14, 2.1), bone); t.castShadow = true; t.position.set(Math.cos(a) * r - Math.sin(a) * (k - 2.5) * 1.1 * s, -.2, Math.sin(a) * r + Math.cos(a) * (k - 2.5) * 1.1 * s); t.rotation.set(0, -a + (e < 0 ? Math.PI : 0), .1); scene.add(t); }
-  for (let i = 0; i < 46; i++) { const a = R(6.28), r = R(RAD - .6, RAD + 1), l = R(.25, .6), b = limb(l, .025, .025, bone, 5); b.position.set(Math.cos(a) * r, .04, Math.sin(a) * r); b.rotation.set(Math.PI / 2, 0, R(6)); add(b, sph(.042, 6, 5), bone); add(b, sph(.042, 6, 5), bone, 0, l); scene.add(b); if (i % 5 === 0) { const s = makeSkull(i); s.position.set(Math.cos(a + .05) * r, .13, Math.sin(a + .05) * r); s.rotation.set(R(-.4, .4), R(6), R(-.5, .5)); s.scale.setScalar(1.7); scene.add(s); } }
+  [[.7, 24, 1.5], [2.9, 26, 1.95], [4.9, 23.5, 1.25]].forEach(([a, r, s], i) => { const m = makeRibcage(R, s, i < 2); m.position.set(Math.cos(a) * r, -.12, Math.sin(a) * r); m.rotation.set(0, -a + Math.PI / 2 + (i - 1) * .16, .03); scene.add(m); });
+  const spots = [];
+  for (let i = 0; i < 46; i++) { const a = R(6.28), r = R(RAD - .6, RAD + 1), l = R(.3, .72); spots.push([Math.cos(a) * r, Math.sin(a) * r, l, R(6.28)]); if (i % 5 === 0) { const s = makeSkull(i); s.position.set(Math.cos(a + .05) * r, .13, Math.sin(a + .05) * r); s.rotation.set(R(-.4, .4), R(6), R(-.5, .5)); s.scale.setScalar(1.7); scene.add(s); } }
+  scene.add(makeBoneLitter(R, spots));
   // dead trees
-  const bark = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  const bark = swayTree(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
   for (let i = 0; i < 13; i++) { const a = R(6.28), r = R(26, 44), t = makeTree(R, bark, r < 34); t.position.set(Math.cos(a) * r, -.03 + clamp((r - 24) / 30) * (Math.sin(Math.cos(a) * r * .13) * Math.cos(Math.sin(a) * r * .11) * 3 + 2.2) - .12, Math.sin(a) * r); t.rotation.y = R(6.28); t.scale.setScalar(R(.95, 1.35)); scene.add(t); }
   // light
   const hemi = new T.HemisphereLight(0xdcdad6, 0x7a6a58, 2.05); scene.add(hemi);

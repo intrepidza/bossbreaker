@@ -3,9 +3,11 @@ import * as T from 'three';
 import { V, limb, ik2, segDist, rnd, clamp, lerp, damp, smooth, wrap, turn } from './rig.js';
 import { fur, PILLARS, RAD } from './models.js';
 import { Stains } from './blood.js';
+import { detailHyena } from './detail.js';
 import { sfx } from './audio.js';
 
-const HITS = 2, TELL = .62, LEAP = .42, BITE = 7, BLEED = 4; // hits to kill; wind-up; airtime; bite damage; bleed seconds
+export const PUP_HP = 55; // each attack takes off its own damage
+const TELL = .62, LEAP = .42, BITE = 7, BLEED = 4; // wind-up; airtime; bite damage; bleed seconds
 const a = V(), b = V(), c = V(), d = V(), e = V(), pole = V(), m4 = new T.Matrix4();
 class Hyena {
   constructor(g, i) {
@@ -15,31 +17,41 @@ class Hyena {
     const B = this.body, H = this.head; add(B, sph(.2), hide, 0, .04, .2, 0, 0, [.88, 1, 1.15]); add(B, sph(.17), hide, 0, -.03, -.22, 0, 0, [.9, .95, 1.2]); add(B, sph(.165), hide, 0, 0, 0, 0, 0, [.9, .95, 1.5]);
     fur(B, { n: 230, e: [.18, .2, .3], at: [0, .03, .12], len: .11, w: .035, color: 0xb08a56, spots: 1 + i, comb: [0, -.35, -1] }); fur(B, { n: 170, e: [.16, .17, .24], at: [0, -.03, -.2], len: .1, w: .035, color: 0xa67f4d, spots: 2 + i, comb: [0, -.4, -1] });
     fur(B, { n: 90, e: [.08, .2, .42], at: [0, .06, .05], len: .2, w: .03, color: 0x33211a, comb: [0, .5, -1], lift: 1, keep: n => n.y > .5, k: 70 });
-    B.add(H); H.position.set(0, .2, .46); add(B, new T.CylinderGeometry(.095, .14, .34, 8), hide, 0, .14, .36, .85); add(H, sph(.115), hide, 0, 0, .02); add(H, new T.CylinderGeometry(.045, .08, .2, 8), dark, 0, -.02, .17, Math.PI / 2 + .1); add(H, sph(.03), dark, 0, -.005, .275);
+    B.add(H); H.position.set(0, .2, .46); add(B, new T.CylinderGeometry(.095, .14, .34, 8), hide, 0, .14, .36, .85); add(H, sph(.115), hide, 0, 0, .02); add(H, new T.CylinderGeometry(.045, .08, .2, 8), dark, 0, -.02, .17, Math.PI / 2 + .1);
     fur(H, { n: 80, e: [.115, .115, .12], at: [0, 0, .01], len: .08, w: .03, color: 0xa67f4d, comb: [0, -.2, -1], keep: n => n.z < .4 });
-    this.eye = new T.MeshBasicMaterial({ color: 0xd9a03a }); for (const s of [1, -1]) { add(H, sph(.055), hide, s * .085, .12, -.02, 0, 0, [1, 1.25, .45]); add(H, sph(.017), this.eye, s * .055, .035, .118).castShadow = false; for (let k = 0; k < 3; k++) add(H, cone(.009, k ? .03 : .055), bone, s * .035, -.065, .25 - k * .045, Math.PI); }
+    const eyes = []; this.eye = new T.MeshBasicMaterial({ color: 0xd9a03a }); for (const s of [1, -1]) { add(H, sph(.055), hide, s * .085, .12, -.02, 0, 0, [1, 1.25, .45]); { const e = add(H, sph(.017), this.eye, s * .056, .035, .122); e.castShadow = false; eyes.push(e); } for (let k = 0; k < 3; k++) add(H, cone(.009, k ? .03 : .055), bone, s * .035, -.065, .25 - k * .045, Math.PI); }
     this.jaw.position.set(0, -.05, .07); H.add(this.jaw); add(this.jaw, new T.BoxGeometry(.075, .025, .19), dark, 0, -.015, .1); add(this.jaw, new T.BoxGeometry(.045, .01, .15), gum, 0, .002, .1); for (const s of [1, -1]) for (let k = 0; k < 3; k++) add(this.jaw, cone(.008, k ? .028 : .05), bone, s * .028, .015, .175 - k * .045);
     this.tail = new T.Group(); this.tail.position.set(0, .04, -.42); B.add(this.tail); this.tail.add(limb(.24, .025, .015, hide)); fur(this.tail, { n: 45, L: .26, r: [.03, .025], len: .12, w: .025, color: 0x33211a, comb: [0, 1, 0] });
-    this.legs = [[1, .22, .5], [-1, .22, 0], [1, -.26, .08], [-1, -.26, .58]].map(([s, z, ph]) => { const o = { s, z, ph, up: new T.Group(), lo: new T.Group(), paw: new T.Group() }; o.up.add(limb(.27, .07, .045, hide)); o.lo.add(limb(.27, .042, .026, dark)); add(o.paw, new T.BoxGeometry(.07, .045, .11), dark, 0, .015, .02); B.add(o.up, o.lo, o.paw); return o; });
+    this.legs = [[1, .22, .5], [-1, .22, 0], [1, -.26, .08], [-1, -.26, .58]].map(([s, z, ph]) => { const o = { s, z, ph, up: new T.Group(), lo: new T.Group(), paw: new T.Group() }; o.up.add(limb(.27, .07, .045, hide)); o.lo.add(limb(.27, .042, .026, dark)); B.add(o.up, o.lo, o.paw); return o; });
+    // coat over the chest, throat, haunches and upper legs, which used to be bare
+    fur(B, { n: 110, e: [.13, .16, .13], at: [0, -.03, .3], len: .1, w: .032, color: 0xb8966a, comb: [0, -1, -.3], keep: n => n.z > -.1 }); for (const s of [1, -1]) fur(B, { n: 60, e: [.07, .14, .13], at: [s * .09, -.05, -.25], len: .07, w: .03, color: 0xa67f4d, spots: 2 + i, comb: [0, -1, -.4] });
+    for (const L of this.legs) fur(L.up, { n: 42, L: .2, r: [.07, .05], len: .06, w: .026, color: 0xa07a4a, spots: 1 + i, comb: [0, 1, 0] });
+    detailHyena(i, { body: B, head: H, jaw: this.jaw, legs: this.legs, eyes, hide, dark, bone, gum });
+    for (const p of [H, this.jaw, ...this.legs.map(L => L.paw)]) p.traverse(m => { if (m.isMesh && m.material !== hide && m.material !== dark) m.castShadow = false; }); // small parts add nothing to the shadow
     this.mouth = new T.Object3D(); this.mouth.position.set(0, -.04, .22); H.add(this.mouth); this.stains = new Stains([this.root]); this.vel = V(); this.dir = V(); this.off();
   }
   off() { this.state = 'off'; this.root.visible = false; this.p = { y: 0, pitch: 0, roll: 0, head: 0, jaw: 0, tuck: 0 }; }
   get alive() { return !['off', 'dead', 'flee'].includes(this.state); }
-  spawn(ang, wait) { this.off(); this.stains.clear(); this.hp = HITS; this.root.visible = true; this.pos.set(Math.cos(ang) * 23, 0, Math.sin(ang) * 23); this.yaw = Math.atan2(-this.pos.x, -this.pos.z); this.vel.set(0, 0, 0); this.vy = 0; this.phase = rnd(1); this.inside = false; this.wait = wait; this.spin = Math.random() < .5 ? 1 : -1; this.go('enter'); }
+  spawn(ang, wait) { this.off(); this.stains.clear(); this.hp = PUP_HP; this.root.visible = true; this.pos.set(Math.cos(ang) * 23, 0, Math.sin(ang) * 23); this.yaw = Math.atan2(-this.pos.x, -this.pos.z); this.vel.set(0, 0, 0); this.vy = 0; this.phase = rnd(1); this.inside = false; this.wait = wait; this.spin = Math.random() < .5 ? 1 : -1; this.go('enter'); }
   go(s) { this.state = s; this.t = 0; this.bit = false; if (this.dec) { this.dec.dead = true; this.dec = null; } }
   update(h) {
     if (this.state === 'off') return; const { player: P, fx } = this.g, dx = P.pos.x - this.pos.x, dz = P.pos.z - this.pos.z, D = Math.hypot(dx, dz) || 1, to = Math.atan2(dx, dz), o = this.t; this.t += h; let sp = 0, dir = this.yaw, face = this.yaw, rate = 9, k = 7; const q = { y: 0, pitch: 0, roll: 0, head: 0, jaw: .15, tuck: 0 };
     switch (this.state) {
       case 'enter': sp = this.wait > 0 ? 0 : 7.5; this.wait -= h; dir = face = Math.atan2(-this.pos.x, -this.pos.z); if (Math.hypot(this.pos.x, this.pos.z) < 13) { this.inside = true; this.go('hunt'); } break;
+      case 'feed': { // the knight is down: run in, then heads down and tear at him
+        const f = this.spot, X = f.x - this.pos.x, Z = f.z - this.pos.z, L = Math.hypot(X, Z), there = L < (this.set ? .55 : .22); if (there && !this.set) this.ripT = rnd(.2, .6); this.set = there; sp = there ? 0 : clamp(L * 4, 1.2, 6.8); dir = there ? this.yaw : Math.atan2(X, Z); face = L > 1.2 ? dir : Math.atan2(f.bx - this.pos.x, f.bz - this.pos.z); q.jaw = .3;
+        if (there) { this.ripT -= h; const u = clamp(1 - this.ripT / .32), w = this.ripT < .32 ? Math.sin(u * Math.PI) : 0; k = 12; q.y = -.13 - w * .03; q.pitch = .34 - w * .1; q.head = 1.12 - w * .42 + Math.sin(this.t * 7 + this.i) * .06; q.roll = Math.sin(this.t * 27) * .11 * w; q.jaw = w ? .12 : .35 + Math.sin(this.t * 13 + this.i * 2) * .25;
+          if (this.ripT <= 0) { this.ripT = rnd(.65, 1.5); this.mouth.getWorldPosition(a); b.set(-Math.sin(this.yaw), .5, -Math.cos(this.yaw)); fx.blood(a, b.clone(), 9); this.stains.splash(a, .24, .3); P.doll?.tug(a, b.setY(0), rnd(.5, 1.1)); sfx.tear(); if (Math.random() < .3) sfx.pupGrowl(); } }
+        break; }
       case 'hunt': { // orbit just outside sword reach
         const far = D > 5.5, ring = far ? 0 : clamp((D - 3.7) * .9, -1, 1); dir = far ? to : to + this.spin * (Math.PI / 2 - ring * 1.1); sp = far ? 6.6 : 3.1; face = far ? dir : lerp(0, wrap(dir - to), .55) + to; if (Math.random() < h * .25) this.spin *= -1; q.jaw = .3;
-        if (P.hp <= 0) sp *= .5; break; }
+        break; }
       case 'tell': { const u = clamp(this.t / TELL); face = to; rate = u < .85 ? 10 : 0; k = 14; q.y = -.17; q.pitch = .16; q.head = -.3; q.jaw = .75; q.roll = Math.sin(this.t * 34) * .05 * u;
         if (o < .16 && this.t >= .16) { this.eyes(c); fx.p(c.x, c.y, c.z, 0, 0, 0, { l: .34, s: .75, s1: .1, c: [1, .62, .15], a: .95 }); sfx.glint(false); }
         if (this.t >= TELL) { this.dir.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); this.leapV = clamp(D + .5, 2, 4.4) / LEAP; this.go('leap'); sfx.yip(1.1); fx.dust(this.pos.x, this.pos.z, 4, 1.5, .25); } break; }
       case 'leap': { const u = clamp(this.t / LEAP); this.vel.copy(this.dir).multiplyScalar(this.leapV * (1 - u * .3)); this.pos.y = Math.sin(u * Math.PI) * .62; k = 0; q.tuck = 1; q.pitch = lerp(-.45, .35, u); q.head = -.1; q.jaw = u < .75 ? 1.1 : .1;
         if (!this.bit && u > .15) { this.mouth.getWorldPosition(a); b.set(P.pos.x, P.pos.y + .3, P.pos.z); c.set(P.pos.x, P.pos.y + (P.state === 'roll' ? .5 : 1.4), P.pos.z); if (segDist(a, a, b, c) < .52) {
-          const r = P.take({ x: this.pos.x, z: this.pos.z, dmg: BITE, kind: 'light', small: true, bleed: BLEED }); if (r !== 'miss') { this.bit = true; sfx.snap(); if (r === 'parry') { this.vel.copy(this.dir).multiplyScalar(-6); this.hurt(1, this.dir.clone().negate()); return; } if (r === 'block') { this.vel.copy(this.dir).multiplyScalar(-4); this.go('recover'); this.t = -.35; break; } } } }
+          const r = P.take({ x: this.pos.x, z: this.pos.z, dmg: BITE, kind: 'light', small: true, bleed: BLEED }); if (r !== 'miss') { this.bit = true; sfx.snap(); if (r === 'parry') { this.vel.copy(this.dir).multiplyScalar(-6); this.hurt(PUP_HP / 2, this.dir.clone().negate()); return; } if (r === 'block') { this.vel.copy(this.dir).multiplyScalar(-4); this.go('recover'); this.t = -.35; break; } } } }
         if (u >= 1) { this.pos.y = 0; this.go('recover'); } break; }
       case 'recover': sp = 0; k = 5; face = to; rate = this.t > .35 ? 7 : 0; q.y = -.06 * (1 - clamp(this.t)); q.head = .3; if (this.t > .8) this.go('hunt'); break;
       case 'hurt': sp = 0; k = 4; q.roll = Math.sin(clamp(this.t / .4) * Math.PI) * .7 * this.spin; q.pitch = -.2; q.jaw = .8; q.y = -.08; if (this.t > .5) this.go('hunt'); break;
@@ -64,7 +76,7 @@ class Hyena {
     }
     const hot = this.state === 'tell' || this.state === 'leap'; this.eye.color.setHex(dead ? 0x1a120c : hot ? 0xff7a1a : 0xd9a03a); this.root.updateMatrixWorld(true);
   }
-  hurt(n, dir) { // any hit counts as one
+  hurt(n, dir) {
     const g = this.g; this.hp -= n; this.pos.y = Math.max(this.pos.y, .02); const dead = this.hp <= 0; a.set(this.pos.x, .5 + this.pos.y, this.pos.z); g.fx.blood(a, dir.clone().setY(.35), dead ? 80 : 45); this.stains.splash(a, .5, .6); sfx.flesh(dead); sfx.splat(false); g.stop(dead ? .07 : .045); g.shake(.25);
     this.vel.set(dir.x * (dead ? 7 : 5.5), 0, dir.z * (dead ? 7 : 5.5)); this.vy = dead ? 3.6 : 2.2; this.go(dead ? 'dead' : 'hurt'); sfx.pupYelp(dead);
     if (dead) { const x = this.pos.x + dir.x, z = this.pos.z + dir.z; g.fx.splats.add(x, z, 1.5, { pool: true, t: 4 }); this.g.pack.fell(); }
@@ -75,14 +87,18 @@ export class Pack {
   reset() { for (const h of this.list) { h.go('off'); h.off(); } this.turn = 1; this.cool = 12; }
   get alive() { return this.list.filter(h => h.alive); }
   get ready() { return this.cool <= 0 && !this.alive.length; }
-  call() { const n = PILLARS.length, s = Math.random() * n | 0; this.list.forEach((h, i) => { const k = (s + Math.round(i * n / 3)) % n, p = PILLARS[k], q = PILLARS[(k + 1) % n]; h.spawn(p.a + (((q.a - p.a) % 6.2832 + 6.2832) % 6.2832) / 2, i * .3); }); this.turn = 1.2; [.5, .85, 1.1].forEach((t, i) => sfx.yipFar(t, i)); this.g.note('The pack answers'); }
+  call() { const n = PILLARS.length, s = Math.random() * n | 0; this.list.forEach((h, i) => { h.spot = null; const k = (s + Math.round(i * n / 3)) % n, p = PILLARS[k], q = PILLARS[(k + 1) % n]; h.spawn(p.a + (((q.a - p.a) % 6.2832 + 6.2832) % 6.2832) / 2, i * .3); }); this.turn = 1.2; [.5, .85, 1.1].forEach((t, i) => sfx.yipFar(t, i)); this.g.note('The pack answers'); }
   fell() { if (!this.alive.length) this.cool = 22; }
   scatter() { for (const h of this.list) if (h.alive) h.go('flee'); }
   // nearest living hyena within r of the player
   near(r) { const P = this.g.player.pos; let best = null; for (const h of this.alive) { const d = Math.hypot(h.pos.x - P.x, h.pos.z - P.z); if (d < r) { r = d; best = h; } } return best; }
-  strike(p1, p2, done, dir) { for (const h of this.alive) if (!done.has(h)) { a.set(0, .02, .42).applyMatrix4(h.body.matrixWorld); b.set(0, 0, -.35).applyMatrix4(h.body.matrixWorld); a.y += .12; b.y += .12; if (segDist(p1, p2, a, b) < .42) { done.add(h); h.hurt(1, dir); } } }
+  strike(p1, p2, done, dir, dmg, r = .42) { for (const h of this.alive) if (!done.has(h)) { a.set(0, .02, .42).applyMatrix4(h.body.matrixWorld); b.set(0, 0, -.35).applyMatrix4(h.body.matrixWorld); a.y += .12; b.y += .12; if (segDist(p1, p2, a, b) < r) { done.add(h); h.hurt(dmg, dir); } } }
   update(h) {
     const { player: P, boss: B } = this.g; this.cool -= h; this.turn -= h; const L = this.alive;
+    if (P.hp <= 0 && P.doll) { // each takes its own side of the body, leaving Skarn's side free
+      const C = P.doll.chest, M = P.doll.pelvis, r = Math.hypot(C.x, C.z) || 1, w = (r / RAD) ** 4 * 3, D = Math.hypot(C.x - B.pos.x, C.z - B.pos.z) || 1, away = Math.atan2((C.x - B.pos.x) / D - C.x / r * w, (C.z - B.pos.z) / D - C.z / r * w);
+      L.forEach((x, i) => { const n = away + (i - (L.length - 1) / 2) * 1.35, m = .55 + (i % 2 ? -.35 : .25), bx = lerp(M.x, C.x, m), bz = lerp(M.z, C.z, m); (x.spot ||= {}).x = bx + Math.sin(n) * .82; x.spot.z = bz + Math.cos(n) * .82; x.spot.bx = bx; x.spot.bz = bz; if (x.state === 'hunt' || x.state === 'tell') { x.set = false; x.go('feed'); } });
+    }
     // one attacker at a time, and never on top of Skarn's own hits
     if (this.turn <= 0 && L.length && P.hp > 0 && !L.some(x => x.state === 'tell' || x.state === 'leap') && !['held', 'thrown', 'impaled', 'knock', 'stunned', 'die'].includes(P.state) && !['grab', 'throw', 'triple'].includes(B.state)) { const c = L.filter(x => x.state === 'hunt' && x.t > .5 && Math.hypot(x.pos.x - P.pos.x, x.pos.z - P.pos.z) < 5); if (c.length) { const x = c[Math.random() * c.length | 0]; x.go('tell'); sfx.pupGrowl(); this.turn = rnd(1.5, 2.3) + (3 - L.length) * .3; } }
     for (const x of this.list) { x.update(h); if (!x.alive) continue;

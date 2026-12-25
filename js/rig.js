@@ -102,7 +102,7 @@ export function segDist(p1, q1, p2, q2, out) {
 }
 
 // ---------- rig ----------
-const Y = V(0, 1, 0), a0 = V(), a1 = V(), a2 = V(), a3 = V(), pole = V();
+const X = V(1, 0, 0), Y = V(0, 1, 0), a0 = V(), a1 = V(), a2 = V(), a3 = V(), pole = V();
 export class Rig {
   constructor(D, scene) {
     this.D = D;
@@ -138,14 +138,14 @@ export class Rig {
     const D = this.D, Z = this.S, sp = Math.hypot(vel.x, vel.z);
     gait = gait && sp > .25;
     if (gait) {
-      const run = clamp((sp / Z - D.walk) / (D.run - D.walk)), sprint = clamp((sp / Z - D.run) / 2.5), stride = Z * lerp(D.strideW, D.strideR, run) * lerp(.55, 1, clamp(sp / Z / D.walk)) * (1 + .28 * sprint), duty = lerp(.62, .38, run) - .08 * sprint;
+      const run = clamp((sp / Z - D.walk) / (D.run - D.walk)), sprint = clamp((sp / Z - D.run) / 2.5), stride = Z * lerp(D.strideW, D.strideR, run) * lerp(.55, 1, clamp(sp / Z / D.walk)) * (1 + .28 * sprint), duty = lerp(.62, D.runDuty ?? .38, run) - .07 * sprint, lead = lerp(.5, D.lead ?? .5, run); // lead: share of the stance spent ahead of the hips; less of it means landing under the body and driving out behind
       if (!this.gaiting) { this.gaiting = true; this.phase = .02; for (const f of this.side) f.off.copy(f.pos).setY(f.y), f.fresh = true; }
       this.phase += sp * h / stride; this.run = run;
       const c = Math.cos(this.yaw), s = Math.sin(this.yaw), S = stride * duty, dx = vel.x / sp, dz = vel.z / sp;
       for (const f of this.side) {
         const u = ((this.phase + (f.s > 0 ? .5 : 0)) % 1 + 1) % 1; let al, y = 0, pt = 0; const down = u < duty;
-        if (down) { const k = u / duty; al = S * (.5 - k); pt = smooth((k - .65) / .35) * .45; y = pt * D.heel * Z; }
-        else { const k = (u - duty) / (1 - duty); al = S * (-.5 + smooth(k)); y = Z * lerp(D.liftW, D.liftR, run) * Math.sin(Math.PI * Math.pow(k, .8)); pt = lerp(.45 + run * .7, -.25, k); if (D.kick) { const e = Math.sin(Math.PI * clamp(k / .62)); y += D.kick * run * e * (1 + sprint * .5); pt += .55 * run * e; al += S * .13 * run * Math.sin(Math.PI * clamp((k - .45) / .55)); } } // heel kicks up behind, knee drives, foot reaches then pulls back to meet the ground
+        if (down) { const k = u / duty; al = S * (lead - k); pt = smooth((k - .6) / .4) * lerp(.45, .7, run); y = pt * D.heel * Z; }
+        else { const k = (u - duty) / (1 - duty); al = S * (lead - 1 + smooth(k)); y = Z * lerp(D.liftW, D.liftR, run) * Math.sin(Math.PI * Math.pow(k, .8)); pt = lerp(.45 + run * .7, -.25 + run * .13, k); if (D.kick) { const e = Math.sin(Math.PI * clamp(k / .62)); y += D.kick * run * e * (1 + sprint * .5); pt += .55 * run * e; al += S * .13 * run * Math.sin(Math.PI * clamp((k - .45) / .55)); } } // heel kicks up behind, knee drives, foot reaches then pulls back to meet the ground
         if (down && !f.wasDown && this.onStep) this.onStep(sp, f); f.wasDown = down;
         const lx = Z * f.s * D.stance[0] * lerp(.9, .55, run); a0.set(this.root.position.x + lx * c + dx * al, y, this.root.position.z - lx * s + dz * al);
         if (f.fresh) { f.off.sub(a0); f.fresh = false; }
@@ -194,7 +194,8 @@ export class Rig {
       const e = ik2(a0, a1, D.ua, D.fa, pole.set(f.s * .75, -1, -.45), f.ua, f.fa);
       f.hand.position.copy(e); a2.set(p[q], p[q + 1], p[q + 2]); a3.set(0, 1, 0).applyQuaternion(f.fa.quaternion);
       if (D.claws) basisY(f.hand, a2.add(a3), pole.set(-f.s * .6, -.7, -.45));
-      else if (L) basisZ(f.hand, a2, Y); else basisY(f.hand, a2, a3);
+      else if (L) basisZ(f.hand, a2, Y);
+      else { const k = this.inline || 0; if (k > 0) { a2.normalize().lerp(a3, k); a3.lerp(X, k); } basisY(f.hand, a2, a3); } // inline: 1 = blade carries on in a straight line from the forearm
     }
     // legs
     this.root.updateMatrixWorld(true);

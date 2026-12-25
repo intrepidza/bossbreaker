@@ -1,5 +1,5 @@
-// All sound is synthesised, no samples.
-let ac, out, noiseBuf, vol = .7;
+// Every effect is synthesised. The one recording is the title music, audio/title.mp3.
+let gale, ac, out, noiseBuf, vol = .7;
 export const audio = {
   init() {
     if (ac) { ac.resume(); return; }
@@ -10,8 +10,31 @@ export const audio = {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     wind();
   },
-  volume(v) { vol = v; if (out) out.gain.value = v; },
+  volume(v) { vol = v; if (out) out.gain.value = v; if (master) master.gain.value = v; },
+  wind(k) { if (gale) { gale.g.gain.setTargetAtTime(.018 + k * .042, ac.currentTime, .25); gale.f.frequency.setTargetAtTime(300 + k * 330, ac.currentTime, .3); } },
   suspend(b) { if (ac) b ? ac.suspend() : ac.resume(); },
+};
+// ---------- title music ----------
+// The track opens softly and dies away, so each pass starts while the last one is still fading: no gap at the join.
+const TRACK = 'audio/title.mp3', LEVEL = .6, LEAD = .1, OVERLAP = 1.3;
+let master, fader, song, loading, wanted = false, nextAt = 0, playing = [];
+function cue() { // keeps a few seconds booked ahead
+  if (!wanted || !song || !ac) return; const now = ac.currentTime; if (nextAt && nextAt > now + 5) return;
+  const s = ac.createBufferSource(), at = Math.max(nextAt, now + .05); s.buffer = song; s.connect(fader); s.start(at, LEAD); playing.push(s); s.onended = () => { playing = playing.filter(q => q !== s); }; nextAt = at + song.duration - LEAD - OVERLAP;
+}
+setInterval(cue, 1000);
+export const music = {
+  get on() { return wanted && playing.length > 0 && ac?.state === 'running'; },
+  async play() {
+    if (!ac || wanted) return; wanted = true;
+    if (!master) { master = ac.createGain(); master.gain.value = vol; master.connect(ac.destination); }
+    fader = ac.createGain(); fader.connect(master); fader.gain.setValueAtTime(0, ac.currentTime); nextAt = 0;
+    try { song ||= await (loading ||= fetch(TRACK).then(q => { if (!q.ok) throw 0; return q.arrayBuffer(); }).then(b => ac.decodeAudioData(b))); } catch { loading = null; wanted = false; return; } // no file: the title is simply quiet
+    if (!wanted || playing.length) return; fader.gain.setValueAtTime(0, ac.currentTime); fader.gain.linearRampToValueAtTime(LEVEL, ac.currentTime + 1); cue();
+  },
+  stop(fade = 1.6) {
+    if (!wanted) return; wanted = false; const t = ac.currentTime, g = fader.gain, v = g.value; g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.linearRampToValueAtTime(0, t + fade); for (const s of playing) s.stop(t + fade + .05); playing = [];
+  },
 };
 const r = (a, b) => a + Math.random() * (b - a);
 function env(peak, a, d, t0 = 0) {
@@ -36,10 +59,21 @@ function voice(f0, f1, f2, peak, dur, rough = 30, form = 700) { // throat: saw +
   for (const [f, q] of [[form, 3], [form * 2.4, 5]]) { const b = ac.createBiquadFilter(); b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f * .7, t); b.frequency.linearRampToValueAtTime(f, t + dur * .4); b.frequency.linearRampToValueAtTime(f * .6, t + dur); am.connect(b); b.connect(g); }
   noise('bandpass', form * 1.5, form, 1.2, peak * .35, dur * .2, dur * .7);
 }
+// Three bass notes stepping down, E - C - A; the last one is held and left to die away.
+// Saws through a closing filter keep the pitch audible on small speakers.
+const FALL = [[82.41, 0, .4], [65.41, .46, .4], [55, .92, 3.4]]; // Hz, start, length
+function threeNotes() {
+  if (!ac) return; const t0 = ac.currentTime + .05;
+  FALL.forEach(([hz, at, len], i) => {
+    const t = t0 + at, held = i === 2, f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.Q.value = 3; f.frequency.setValueAtTime(950, t); f.frequency.exponentialRampToValueAtTime(held ? 150 : 320, t + len * (held ? .8 : 1));
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(held ? .66 : .56, t + .03); g.gain.exponentialRampToValueAtTime(held ? .4 : .34, t + len * (held ? .6 : .8)); g.gain.exponentialRampToValueAtTime(.001, t + len); f.connect(g); g.connect(out);
+    for (const [type, m, det, v] of [['sawtooth', 1, -6, .42], ['sawtooth', 1, 7, .42], ['triangle', 2, 0, .2], ['sine', 1, 0, .8]]) { const o = ac.createOscillator(), a = ac.createGain(); o.type = type; o.frequency.value = hz * m; o.detune.value = det; a.gain.value = v; o.connect(a); a.connect(type === 'sine' ? g : f); o.start(t); o.stop(t + len + .05); }
+  });
+}
 function wind() {
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain();
-  s.buffer = noiseBuf; s.loop = true; f.type = 'bandpass'; f.frequency.value = 380; f.Q.value = .8; g.gain.value = .035; l.frequency.value = .11; lg.gain.value = 190;
-  l.connect(lg); lg.connect(f.frequency); s.connect(f); f.connect(g); g.connect(out); s.start(); l.start();
+  s.buffer = noiseBuf; s.loop = true; f.type = 'bandpass'; f.frequency.value = 380; f.Q.value = .8; g.gain.value = 0; l.frequency.value = .11; lg.gain.value = 190;
+  l.connect(lg); lg.connect(f.frequency); s.connect(f); f.connect(g); g.connect(out); s.start(); l.start(); gale = { g, f };
 }
 const metal = (p, d, base) => [1, 1.51, 2.32, 3.17, 4.61].forEach((m, i) => tone(i ? 'sine' : 'triangle', base * m * r(.98, 1.02), base * m * .99, p / (1 + i * .5), .002, d / (1 + i * .4)));
 export const sfx = {
@@ -68,18 +102,25 @@ export const sfx = {
   bark: () => voice(130, 210, 95, .6, .25, 38, 900),
   snarl: (d = .7) => voice(95, 150, 170, .6, d, 44, 1000),
   rear: (d = .9) => voice(70, 120, 185, .75, d, 33, 760),
-  howl: () => { voice(120, 340, 210, .9, 1.7, 17, 900); voice(90, 255, 130, .6, 1.8, 29, 650); },
+  howl: (k = 1) => { voice(120 * k, 340 * k, 210 * k, .9, 1.7, 17, 900); voice(90 * k, 255 * k, 130 * k, .6, 1.8, 29, 650); },
   giggle: i => { const p = [1, 1.12, 1.25, 1.42, 1.6, 1.5, 1.7, 1.45, 1.3, 1.1, .95][i % 11] * r(.97, 1.04); voice(330 * p, 470 * p, 250 * p, .62, .15, 34, 1250); tone('triangle', 520 * p, 330 * p, .07, .01, .11); },
   hiss: () => { noise('highpass', 2600, 5200, .8, .16, .5, .75); noise('lowpass', 160, 420, 1, .4, .8, .45); },
   fire: () => { noise('lowpass', 1500, 320, .7, .75, .05, 1.65); noise('bandpass', 420, 190, .8, .6, .03, 1.5); tone('sine', 70, 34, .6, .01, .5); },
+  douse: () => { noise('highpass', 5200, 1400, .8, .34, .01, .7); noise('lowpass', 700, 160, .8, .4, .004, .25); },
   burn: () => { noise('highpass', 3800, 1800, .8, .35, .004, .2); noise('lowpass', 900, 200, .8, .5, .002, .15); },
   yip: p => voice(430 * p, 690 * p, 380 * p, .4, .13, 38, 1700),
   yipFar: (t, i) => { tone('triangle', 620 + i * 60, 900 + i * 50, .05, .04, .16, t); tone('triangle', 880 + i * 40, 560, .05, .02, .2, t + .22); },
   pupGrowl: () => voice(150, 215, 185, .4, .5, 44, 1050),
   pupYelp: dead => voice(620, 880, dead ? 210 : 420, .5, dead ? .42 : .2, 26, 1900),
+  tear: () => { noise('bandpass', 700, 1900, 2.4, .32, .01, .16); noise('lowpass', 1100, 240, 2, .3, .01, .14, .07); },
   snap: () => { noise('highpass', 3200, 1200, 1, .5, .001, .05); tone('sine', 240, 80, .5, .002, .08); },
   brace: k => { tone('triangle', 150 + k * 110, 190 + k * 150, .12, .03, .22); noise('lowpass', 700, 180, .8, .22, .01, .16); },
   bash: () => { metal(.26, .55, 190); tone('sine', 140, 30, 1, .002, .4); noise('lowpass', 2400, 90, .8, 1, .002, .3); },
+  swap: () => { metal(.09, .22, 420); noise('bandpass', 1500, 500, 1.2, .22, .05, .18); tone('sine', 110, 60, .3, .01, .12); },
+  axe: () => { noise('bandpass', 170, 760, 1.1, .62, .1, .26); tone('sine', 90, 52, .3, .06, .22); },
+  gale: () => { noise('bandpass', 320, 1150, 1.5, .55, .3, .9); noise('lowpass', 600, 220, .8, .4, .2, 1); },
+  gather: () => { tone('sine', 220, 660, .09, .42, .2); noise('bandpass', 900, 2600, 2, .1, .46, .16); },
+  lunge: () => { noise('bandpass', 700, 3200, 1.3, .42, .07, .3); noise('highpass', 6500, 3800, .8, .1, .05, .55); [1319, 1760, 2637].forEach((f, i) => tone('sine', f, f * .985, .045, .01, .5, .03 + i * .045)); tone('sine', 120, 62, .3, .01, .22); },
   crit: () => { metal(.2, .5, 980); noise('highpass', 4200, 1500, .8, .6, .001, .16); tone('sine', 210, 48, .8, .002, .3); },
   crackle: () => noise('highpass', r(3800, 6500), 2600, 1.5, .09, .001, .05),
   inhale: () => noise('bandpass', 300, 1500, 1.6, .5, .5, .12),
@@ -89,9 +130,10 @@ export const sfx = {
   yelp: () => voice(280, 420, 120, .55, .4, 24, 1200),
   die: () => { voice(170, 120, 38, .9, 2.2, 21, 700); },
   drink: () => [0, .14, .28].forEach(t => tone('sine', 260, 420, .16, .02, .08, t)),
-  heal: () => [523, 659, 784].forEach((f, i) => tone('sine', f, f, .1, .03, .5, i * .07)),
+  heal: () => { [523, 659, 784, 1047].forEach((f, i) => tone('sine', f, f * 1.004, .12, .03, .8, i * .06)); noise('highpass', 5200, 8200, .8, .1, .05, .6); tone('triangle', 196, 262, .14, .06, .6); },
   charge: () => tone('triangle', 300, 620, .15, .02, .22),
-  lose: () => { tone('sine', 73, 55, .6, .4, 3); tone('triangle', 110, 104, .2, .5, 2.6); },
+  death: () => { noise('lowpass', 900, 70, .8, .45, .004, .4); threeNotes(); },
+  lose: () => tone('triangle', 110, 110, .1, .8, 2.2), // a quiet octave over the held note of death()
   win: () => [147, 220, 294, 370, 440].forEach((f, i) => tone('triangle', f, f, .16, .5, 3, i * .16)),
   drum: v => { tone('sine', 88, 36, .4 * v, .003, .32); noise('lowpass', 420, 80, .8, .18 * v, .002, .1); },
 };

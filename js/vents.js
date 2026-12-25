@@ -3,6 +3,7 @@ import * as T from 'three';
 import { V, rnd, clamp, damp, smooth, wrap } from './rig.js';
 import { VENTS } from './models.js';
 import { sfx } from './audio.js';
+import { PUP_HP } from './hyena.js';
 
 const WARN = 1.25, BURN = 1.7, TICK = .4; // seconds of warning; seconds of fire; how often it re-lights whoever is inside
 const HOT = `float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); } float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }\n`;
@@ -56,7 +57,7 @@ class Vent {
       if (on > .5 && this.g.mode === 'play') {
         const tick = (k, f) => { const n = this.hitT.get(k) ?? 0; if (this.t >= n) { this.hitT.set(k, this.t + TICK); f(); } };
         if (P.pos.y < 3 && this.inside(P.pos)) { if (!P.invulnerable) tick(P, () => P.ignite()); }
-        for (const x of pack.alive) if (this.inside(x.pos)) tick(x, () => x.hurt(1, V(x.pos.x - this.c.x, 0, x.pos.z - this.c.z).normalize()));
+        for (const x of pack.alive) if (this.inside(x.pos)) tick(x, () => x.hurt(PUP_HP / 2, V(x.pos.x - this.c.x, 0, x.pos.z - this.c.z).normalize()));
         if (B.alive && B.pos.y < 1 && this.inside(B.pos, .35)) tick(B, () => B.ignite());
       }
       if (this.t > BURN) { this.state = 'idle'; this.t = 0; this.fire.visible = false; this.pow.value = 0; this.grate.position.y = 0; }

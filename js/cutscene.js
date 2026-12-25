@@ -19,8 +19,8 @@ export class Cutscene {
     const { player: P, boss: B } = this.g, S = B.rig.S, r = Math.hypot(B.pos.x, B.pos.z); if (r > 8) { B.pos.x *= 8 / r; B.pos.z *= 8 / r; } B.pos.y = 0;
     let f = V(P.pos.x - B.pos.x, 0, P.pos.z - B.pos.z); this.gap = .6 * S + 1.32; const far = this.gap + 5.2; if (f.length() < .2 || f.normalize().clone().multiplyScalar(far).add(B.pos).length() > 13.5) f = V(-B.pos.x, 0, -B.pos.z).normalize(); if (!f.lengthSq()) f.set(0, 0, -1); this.f = f;
     this.s = V(f.z, 0, -f.x); if (B.pos.clone().addScaledVector(this.s, 6).length() > B.pos.clone().addScaledVector(this.s, -6).length()) this.s.negate();
-    B.act('finale', .01); B.t = 1.2; B.rig.yaw = Math.atan2(f.x, f.z); B.vel.set(0, 0, 0); B.push.set(0, 0, 0); B.burn = 0; B.shock = 0; B.rig.resetFeet(); B.rig.blend = 1;
-    P.clip = null; P.state = 'move'; P.airborne = false; P.vy = 0; P.push.set(0, 0, 0); P.burn = P.bleed = P.brace = 0; P.guard = 0; P.blocking = false; P.charged = false; P.showFlask(false); P.pos.copy(B.pos).addScaledVector(f, far); P.rig.yaw = Math.atan2(-f.x, -f.z); P.vel.copy(f).multiplyScalar(-4); P.rig.resetFeet(); P.rig.blend = 1; P.trail.a = []; this.placed = true;
+    B.act('finale', .01); B.t = 1.2; B.rig.yaw = Math.atan2(f.x, f.z); B.vel.set(0, 0, 0); B.push.set(0, 0, 0); B.burn = B.bleed = 0; B.shock = 0; B.rig.resetFeet(); B.rig.blend = 1;
+    P.equip('sword'); P.clip = null; P.state = 'move'; P.airborne = false; P.vy = 0; P.push.set(0, 0, 0); P.burn = P.bleed = P.brace = 0; P.guard = 0; P.blocking = false; P.charged = false; P.showFlask(false); P.pos.copy(B.pos).addScaledVector(f, far); P.rig.yaw = Math.atan2(-f.x, -f.z); P.vel.copy(f).multiplyScalar(-4); P.rig.resetFeet(); P.rig.blend = 1; P.trail.a = []; this.placed = true;
     P.rig.apply(P.target, .001); P.cape.reset(); this.run = true; for (const h of this.g.pack.list) if (h.state === 'flee') h.off();
   }
   // called once per frame, before the physics
