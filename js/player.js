@@ -58,6 +58,7 @@ export const CLIPS = {
   stunned: { cancel: 2, dur: 2, keys: [[0, { _: 1 }], [.12, { hy: -.1, hz: -.12, hw: 0, hp: -.22, cp: -.3, np: -.35, rx: -.66, ry: 1.3, rz: -.05, lx: .66, ly: 1.3, lz: -.05, sx: 1, sz: .3 }], [.45, { hy: -.24, hz: 0, hp: .25, cp: .38, np: .75, rx: -.42, ry: .74, rz: .22, bx: -.1, by: -.75, bz: .7, lx: .4, ly: .8, lz: .2, sx: .8, sy: -.4, sz: .6 }], [1.75, {}], [2, { _: 1 }]] },
   impale: { cancel: 99, dur: 99, keys: [[0, { _: 1 }], [.16, { hy: -.18, hw: -.75, hp: .12, cp: 0, cw: -.6, rx: -.42, ry: 1.12, rz: -.42, bx: .06, by: .1, bz: 1, lx: .16, ly: 1.3, lz: .5 }], [.3, { hy: -.26, hw: .15, hp: .38, cp: .15, cw: .5, rx: -.02, ry: 1.28, rz: .84, bx: 0, by: .12, bz: 1, lx: .3, ly: 1.15, lz: .3 }], [.5, { hy: -.3, hp: .42, ry: 1.3, by: .16 }]] },
   brace: { cancel: 99, dur: 99, keys: [[0, { _: 1 }], [.1, { hy: -.34, hw: -.4, hp: .3, cp: .3, np: .45, lx: .02, ly: 1.42, lz: .42, sx: .02, sy: .12, sz: 1, rx: -.42, ry: .95, rz: -.05 }], [1, { hy: -.28 }]] },
+  snared: { cancel: 99, dur: 99, keys: [[0, { _: 1 }], [.12, { hy: -.2, hp: .3, cp: .3, np: .45, rx: -.5, ry: 1.0, rz: .3, bx: -.2, by: -.6, bz: .7, lx: .42, ly: 1.05, lz: .3, sx: .6, sy: -.3, sz: .7 }]] }, // dead hands round his legs
   held: { cancel: 99, dur: 99, keys: [[0, { _: 1 }], [.15, { hw: 0, hp: -.1, cp: -.15, np: -.35, rx: -.3, ry: 1.42, rz: .3, bx: -.6, by: -.6, bz: .3, lx: .3, ly: 1.4, lz: .3, sx: 1, sz: .2, fw: 1, flx: .13, fly: .12, flz: .1, frx: -.13, fry: .05, frz: -.12 }]] },
   thrown: { cancel: 99, dur: 99, keys: [[0, { _: 1 }], [.12, { hw: 0, hp: .3, cp: .3, np: .4, rx: -.62, ry: 1.45, rz: .3, lx: .62, ly: 1.5, lz: .3, sx: 1, sz: .2, fw: 1, flx: .22, fly: .25, flz: .4, frx: -.22, fry: .15, frz: .5 }]] },
   impaled: { cancel: 99, dur: 99, keys: [[0, { _: 1 }], [.05, { hw: 0, hp: .1, hz: .1, cp: -.35, np: -.6, rx: -.75, ry: 1.5, rz: .15, bx: -.3, by: -1, bz: 0, lx: .75, ly: 1.5, lz: .15, sx: 1, sz: .1, fw: 1, flx: .18, fly: .2, flz: .4, frx: -.18, fry: .12, frz: .45 }], [.3, { cp: .3, np: .8, rx: -.55, ry: 1.0, rz: .25, lx: .55, ly: 1.0, lz: .3, flz: .12, frz: .15, fly: .05, fry: .02 }]] },
@@ -90,8 +91,8 @@ const ROLL_MIN = 25; // of 100
 // Two-handed axe: 1.6 times the damage (its finishing stab only a third more), fills the stagger bar faster, no blocking, swings a little slower. Its held heavy is the cyclone.
 const AXE_DMG = 1.6, AXE_POST = 1.6, AXE_STAB = 4 / 3, AXE_RATE = .87, SPIN = 25, TURNS = 4, MAX_TURNS = 10, TURN_COST = 24, SPIN_COST = 28; // radians a second; turns he commits to, most turns, stamina for each of the first ones and for each extra one
 const AXE0 = pose({ hy: -.07, hw: -.2, hp: .08, cp: .08, rx: -.22, ry: 1.06, rz: .43, bx: -.5, by: .8, bz: .02 }, P0), AXERUN = pose({ hy: -.012, hw: 0, hp: .22, cp: .1, cw: 0, rx: -.27, ry: 1.14, rz: .5, bx: -.7, by: .6, bz: -.2 }, P0);
-const ONE_HAND = new Set(['drink', 'swap', 'roll', 'knock', 'held', 'thrown', 'impaled', 'stunned']), BUSY = new Set(['drink', 'swap']);
-export const LUNGE = .75; // seconds of left click held on the run before the sliding lunge
+const ONE_HAND = new Set(['drink', 'swap', 'roll', 'knock', 'held', 'thrown', 'impaled', 'stunned', 'snared']), BUSY = new Set(['drink', 'swap']);
+export const LUNGE = .75; // seconds of left click held while sprinting before the sliding lunge
 export const BRACE = 2, RUSH = 10.5; // seconds of shield + sprint before the charge; its speed in m/s
 const AIR = new Set(['jump', 'airLight', 'airHeavy', 'land']), BALLISTIC = new Set(['jump', 'airLight', 'airHeavy', 'held', 'thrown', 'impaled']), CAUGHT = new Set(['held', 'thrown', 'impaled']), GRAV = 18;
 const IFR = [.03, .4]; // roll invulnerability
@@ -121,7 +122,7 @@ export class Player {
   // second hand on the haft, a forearm's length below the first
   grip(p) { if (this.weapon !== 'axe' || ONE_HAND.has(this.state) || this.g.cut) return; const l = Math.hypot(p[I.bx], p[I.by], p[I.bz]) || 1, k = .4 / l; p[I.lx] = p[I.rx] - p[I.bx] * k + .03; p[I.ly] = p[I.ry] - p[I.by] * k; p[I.lz] = p[I.rz] - p[I.bz] * k; p[I.sx] = .8; p[I.sy] = .1; p[I.sz] = .5; }
   get free() { return this.state === 'move' || (this.clip && this.t >= this.clip.cancel && this.state !== 'die'); }
-  get invulnerable() { return this.inv > 0 || (this.state === 'roll' && this.t > IFR[0] && this.t < IFR[1]) || this.state === 'die' || this.state === 'riposte' || CAUGHT.has(this.state); }
+  get invulnerable() { return this.inv > 0 || (this.state === 'roll' && this.t > IFR[0] && this.t < IFR[1]) || this.state === 'die' || this.state === 'riposte' || this.state === 'snared' || CAUGHT.has(this.state); }
   act(name, fade = .09) {
     const c = CLIPS[name]; this.rig.fade(fade); this.rig.afloat = CAUGHT.has(name); this.clip = c; this.state = name; this.t = 0; this.hitDone = false; this.swung = false; this.charge = 0; this.charged = false; this.press = 0; this.tap = false; this.lungeT = 0; this.cutPups = new Set(); this.aimLow = 0; this.healed = false; this.showFlask(false);
     if (c.sta) { this.st = Math.max(0, this.st - c.sta); this.stDelay = .55; }
@@ -152,7 +153,7 @@ export class Player {
       }
       if (In.take('light')) {
         if (B.state === 'stagger' && !B.riposted && d < 1.9 + 1.2 * B.rig.S) { B.riposted = true; this.act('riposte'); return; }
-        if (this.weapon !== 'axe' && this.state === 'move' && In.held.heavy && this.running) { this.lungeT = 1e-4; return; } // sword on the run (the axe always whirls): tap or hold is decided in windLunge()
+        if (this.weapon !== 'axe' && this.state === 'move' && In.held.heavy && this.running) { this.lungeT = 1e-4; return; } // sword, with the sprint key down (the axe always whirls): tap or hold is decided in windLunge()
         const n = this.state === 'light1' || this.state === 'airLight' ? 'light2' : this.state === 'light2' ? 'light3' : this.state === 'roll' ? 'light2' : 'light1';
         this.act(n, n === 'light1' ? .09 : .06); return;
       }
@@ -160,8 +161,8 @@ export class Player {
     if (In.take('swap')) { this.act('swap', .1); this.next = this.weapon === 'axe' ? 'sword' : 'axe'; return; }
     if (In.take('heal') && this.flasks > 0) { this.act('drink', .15); return; }
   }
-  get running() { return this.vel.length() > 3 && this.g.input.world.lengthSq() > .25; }
-  // Left click held while running gathers a lunge. Let go early for a light attack; stop running and it becomes the usual heavy.
+  get running() { return this.g.input.held.sprint && this.vel.length() > 3 && this.g.input.world.lengthSq() > .25; }
+  // Only the sprint key and left click held together, on the move, gather a lunge. Let go of the click early for a light attack; let go of sprint, or stop, and it becomes the usual heavy.
   windLunge(h) {
     const In = this.g.input, fx = this.g.fx; if (this.state !== 'move' || this.blocking || this.airborne) { this.lungeT = 0; return; }
     if (!In.held.heavy) { if (this.st > 0) this.act('light1', .09); this.lungeT = 0; return; }
@@ -264,6 +265,7 @@ export class Player {
     if (this.low > .01) { const l = this.low; p[I.hy] -= .2 * l; p[I.hp] += .28 * l; p[I.ry] -= .42 * l; p[I.by] -= .22 * l; p[I.np] += .25 * l; }
     if (this.state === 'charge') { const q = this.rig.phase * Math.PI * 2; p[I.hy] += Math.cos(q * 2) * .04; p[I.hr] += Math.sin(q) * .06; p[I.ly] += Math.cos(q * 2) * .03; }
     if (this.state === 'stunned' && this.t > .3) { const q = this.t * 4.6, k = 1 - clamp((this.t - 1.6) * 3); p[I.hr] += Math.sin(q) * .13 * k; p[I.hx] += Math.sin(q) * .07 * k; p[I.cr] -= Math.sin(q - .6) * .16 * k; p[I.nr] += Math.sin(q - 1.2) * .35 * k; p[I.nw] += Math.cos(q * .7) * .3 * k; }
+    if (this.state === 'snared') { const q = this.t * 15, k = .6 + this.yank * 1.6; p[I.hx] += Math.sin(q) * .05 * k; p[I.hr] += Math.sin(q * .8) * .09 * k; p[I.cw] += Math.sin(q * .9 + 1) * .3 * k; p[I.cp] += Math.cos(q * .7) * .1 * k; p[I.ry] += Math.abs(Math.sin(q)) * .22 * k; p[I.hy] += this.yank * .12; }
     if (this.state === 'held') { const q = this.t * 17; p[I.fly] += Math.sin(q) * .1; p[I.flz] += Math.cos(q) * .14; p[I.frz] -= Math.cos(q) * .14; p[I.cr] += Math.sin(q * .7) * .12; }
     if (!AIR.has(this.state) || this.airW < .01) return; const rise = clamp(this.vy / 6.5, -1, 1), tuck = 1 - Math.abs(rise);
     p[I.fw] = this.airW; p[I.flx] = .12; p[I.frx] = -.13; p[I.fly] = .08 + tuck * .32; p[I.fry] = .05 + tuck * .2 + Math.max(0, rise) * .1; p[I.flz] = .22; p[I.frz] = -.2 - Math.max(0, rise) * .15;
@@ -273,6 +275,13 @@ export class Player {
     const p = V(at.x + rnd(-.18, .18), at.y + rnd(-.3, .3), at.z + rnd(-.18, .18)); this.stains.batter(p, dir, .8, amt); this.stains.batter(this.rig.chest.getWorldPosition(V()), dir, 2.6, amt * .22); sfx.dent();
     if (breaks) { this.hard++; for (const l of this.loose) if (l.at <= this.hard && l.m[0].visible) { this.g.fx.scrap(l.m, dir); this.g.fx.sparks(l.m[0].getWorldPosition(V()), 14, [1, .8, .5], 5); break; } }
   }
+  // ---- taken by the legs: every press of attack, roll or jump tears him looser ----
+  snare() { this.vel.set(0, 0, 0); this.push.set(0, 0, 0); this.airborne = false; this.vy = 0; this.pos.y = 0; this.blocking = false; this.sprinting = false; this.act('snared', .08); this.tug = 1.8; this.bite = .1; this.yank = 0; this.g.input.buf = null; this.g.stop(.06); this.g.shake(.5); sfx.guardBreak(); this.g.note('Break free: attack, roll or jump'); }
+  struggle(h) {
+    const In = this.g.input; for (const n of ['light', 'roll', 'jump']) if (In.take(n)) { this.tug -= .27; this.yank = 1; sfx.swing(.8); this.g.fx.spray(this.pos.x, this.pos.z, 8, 2.4); }
+    this.yank = damp(this.yank, 0, 7, h); this.tug -= h; if ((this.bite -= h) <= 0) { this.bite = .32; sfx.flesh(false); this.g.fx.drip(this.pos.x + rnd(-.2, .2), rnd(.4, .9), this.pos.z + rnd(-.2, .2)); this.g.hurtFlash(); this.stains.splash(pt.set(this.pos.x, .6, this.pos.z), .4, .3); if (this.hurtHp(5)) return; } if (this.tug <= 0 && this.t > .4) this.unsnare();
+  }
+  unsnare() { this.g.input.buf = null; this.endAct(); this.inv = .9; this.g.fx.spray(this.pos.x, this.pos.z, 20, 4); sfx.roll(); }
   // ---- grabbed by the boss ----
   seize() { this.vel.set(0, 0, 0); this.push.set(0, 0, 0); this.airborne = false; this.blocking = false; this.act('held', .1); }
   carry(x, y, z, yaw) { this.pos.set(x, Math.max(0, y), z); this.rig.yaw = turn(this.rig.yaw, yaw, .25); }
@@ -316,6 +325,7 @@ export class Player {
       if (old < .4 && this.t >= .4) { const y = R.yaw, x = this.pos.x + Math.sin(y) * 1.2, z = this.pos.z + Math.cos(y) * 1.2; sfx.thump(true); this.g.fx.dust(x, z, 16, 3.4, .5, .4); this.g.fx.rocks(x, z, 7, 4); this.g.shake(.45); }
     }
     if (this.state === 'impaled' && this.t > .75) { const y = R.yaw; this.act('knock', .12); this.t = .2; this.inv = 1.35; this.airborne = this.pos.y > 0; this.push.set(Math.sin(y) * 3.5, 0, Math.cos(y) * 3.5); this.spikeSafe = 2; return; }
+    if (this.state === 'snared') { this.struggle(h); if (this.state !== 'snared') return; }
     const t = this.t, fwd = rootSpeed(c.move, t);
     if (c.hit && t < c.hit[0] && this.state !== 'cyclone') R.yaw = turn(R.yaw, this.state === 'dash' && this.pastYaw != null ? this.pastYaw : this.aimYaw(this.state === 'dash' ? 10 : 5.5), (this.state === 'dash' && this.pastYaw != null ? 20 : t < .15 ? 13 : 7) * h); // a sprint may have carried him past Skarn: whip round
     if (this.state === 'roll' && this.burn > 0 && old < .22 && t >= .22) this.smother();
@@ -414,6 +424,7 @@ export class Player {
   take(o) {
     const rolled = this.state === 'roll'; if (this.g.cut || (o.wave && rolled ? this.inv > 0 : this.invulnerable)) return 'miss'; // a shockwave runs along the ground: rolling is no escape
     if (o.stun) { this.act('stunned', .06); this.vel.set(0, 0, 0); this.blocking = false; this.push.addScaledVector(tv.set(this.pos.x - o.x, 0, this.pos.z - o.z).normalize(), 5); this.g.stop(.08); this.g.shake(1); sfx.stun(); this.g.note('Stunned'); return 'stun'; }
+    if (o.grab === 'hands') { this.snare(); return 'grab'; }
     if (o.grab) { this.g.stop(.09); this.g.shake(.5); sfx.guardBreak(); this.seize(); return 'grab'; }
     if (this.airborne && !o.small && !o.wave) o = { ...o, kind: 'heavy' }; // swatted out of the air
     this.blow.set(this.pos.x - o.x, 0, this.pos.z - o.z).normalize().multiplyScalar(o.kind === 'heavy' ? 6.5 : 3.6); // which way a killing blow would throw him

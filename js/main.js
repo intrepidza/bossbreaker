@@ -97,7 +97,7 @@ function camera(dt) {
   view.dist = damp(view.dist, lerp(4.7, 5.5, locked ? near : 0) + (locked ? big * 2.6 : 0) + (P.sprinting ? .4 : 0), 5, dt);
   const cp = Math.cos(view.pitch), fx = Math.sin(view.yaw) * cp, fy = -Math.sin(view.pitch), fz = Math.cos(view.yaw) * cp; let D = view.dist;
   // stay inside the stone ring and above ground
-  const px = view.piv.x, pz = view.piv.z, lim = RAD - .5, bq = px * fx + pz * fz, A = fx * fx + fz * fz, cc = px * px + pz * pz - lim * lim, disc = bq * bq - A * cc; if (disc > 0) D = Math.min(D, (bq + Math.sqrt(disc)) / A); if (fy > 0) D = Math.min(D, (view.piv.y - .25) / fy); D = Math.max(D, 1.1);
+  const px = view.piv.x, pz = view.piv.z, under = g.place === 'crypt', lim = under ? 20.8 : RAD - .5 /* in the crypt whatever stands between turns see-through (crypt.js) */, bq = px * fx + pz * fz, A = fx * fx + fz * fz, cc = px * px + pz * pz - lim * lim, disc = bq * bq - A * cc; if (disc > 0) D = Math.min(D, (bq + Math.sqrt(disc)) / A); if (fy > 0) D = Math.min(D, (view.piv.y - .25) / fy); D = Math.max(D, 1.1);
   const so = (view.so = damp(view.so || 0, locked ? .8 : .3, 4, dt)) * clamp(D / 3), sx = -Math.cos(view.yaw) * so, sz = Math.sin(view.yaw) * so; cam.position.set(px - fx * D + sx, view.piv.y - fy * D + .12, pz - fz * D + sz);
   look.set(px + fx * 4 + sx * .6, view.piv.y + fy * 4 + (locked ? .75 + big * 1.1 : .25), pz + fz * 4 + sz * .6); cam.lookAt(look);
   if (P.state === 'stunned') { const q = Math.min(1, P.t * 3) * clamp((2 - P.t) * 2) * opt.shake; cam.rotateZ(Math.sin(g.real * 2.7) * .05 * q); cam.rotateX(Math.sin(g.real * 1.9) * .02 * q); }
@@ -134,10 +134,8 @@ for (const e of ['pointerdown', 'click', 'keydown']) addEventListener(e, wake, t
 const idle = () => g.mode === 'title' && $('title').classList.contains('idle');
 function reveal() { audio.init(); audio.volume(opt.vol); tune(); $('title').classList.remove('idle'); }
 addEventListener('click', e => { if (idle()) { e.preventDefault(); e.stopPropagation(); reveal(); } }, true);
-// practice is tucked away: the ~ key shows or hides its button on the title screen (on the opening view it opens the menu as well)
-addEventListener('keydown', e => { if (g.mode !== 'title' || $('title').hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !(e.code === 'Backquote' || e.key === '~')) return; const b = $('goprac'); b.hidden = !b.hidden; }, true);
-// Mother Veyra is still being built: V shows or hides her buttons
-addEventListener('keydown', e => { if (g.mode !== 'title' || $('title').hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.code !== 'KeyV' || e.target.matches?.('input')) return; $('goveyra').hidden = $('goveyraprac').hidden = !$('goveyra').hidden; }, true);
+// practice, and Mother Veyra while she is still being built, are tucked away: the ~ key shows or hides their buttons on the title screen (on the opening view it opens the menu as well)
+addEventListener('keydown', e => { if (g.mode !== 'title' || $('title').hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !(e.code === 'Backquote' || e.key === '~')) return; const h = !$('goprac').hidden; for (const id of ['goprac', 'goveyra', 'goveyraprac']) $(id).hidden = h; }, true);
 addEventListener('keydown', e => { if (!idle() || e.repeat || e.ctrlKey || e.altKey || e.metaKey || /^(Tab|Escape|Shift|Control|Alt|Meta|F\d*|f|CapsLock)/.test(e.key)) return; e.preventDefault(); e.stopPropagation(); reveal(); addEventListener('keyup', () => setTimeout(() => g.mode === 'title' && $('go').focus({ preventScroll: true })), { once: true }); }, true); // the focus waits for the key to come up, so one press can't also start the fight
 document.addEventListener('visibilitychange', () => { if (g.mode === 'title') audio.suspend(document.hidden); });
 const musicLabel = () => { $('music').textContent = $('music2').textContent = `Music: ${opt.music ? 'on' : 'off'}`; }; musicLabel();
@@ -207,7 +205,7 @@ const caps = []; function hitboxes() { for (let i = B.caps.length; i < caps.leng
 function step(h) {
   g.time += h; P.update(h); B.update(h); if (g.place === 'crypt') crypt.step(h); else { g.pack.update(h); g.vents.update(h); } P.ablaze.update(h); B.ablaze.update(h); g.fx.step(h);
   // bodies push apart; the gnoll is much heavier
-  let dx = P.pos.x - B.pos.x, dz = P.pos.z - B.pos.z, d = Math.hypot(dx, dz) || .001; const Z = B.rig.S, min = P.state === 'roll' ? .35 + .6 * Z : .35 + .8 * Z; if (d < min && B.pos.y < .6 && !(B.state === 'stampede' && P.state === 'roll') && !(P.state === 'dash' && P.pastYaw != null) && B.alive && !g.cut && P.hp > 0 && !['held', 'thrown', 'impaled'].includes(P.state)) { const k = (min - d) / d; P.pos.x += dx * k * .85; P.pos.z += dz * k * .85; B.pos.x -= dx * k * .15; B.pos.z -= dz * k * .15; }
+  let dx = P.pos.x - B.pos.x, dz = P.pos.z - B.pos.z, d = Math.hypot(dx, dz) || .001; const Z = B.rig.S, min = (P.state === 'roll' ? .35 + .6 * Z : .35 + .8 * Z) + (B.girth || 0); if (d < min && B.pos.y < .6 && !(B.state === 'stampede' && P.state === 'roll') && !(P.state === 'dash' && P.pastYaw != null) && B.alive && !g.cut && P.hp > 0 && !['held', 'thrown', 'impaled'].includes(P.state)) { const k = (min - d) / d; P.pos.x += dx * k * .85; P.pos.z += dz * k * .85; B.pos.x -= dx * k * .15; B.pos.z -= dz * k * .15; }
   const rad = Math.hypot(P.pos.x, P.pos.z), flung = P.state === 'thrown', slid = P.state === 'knock' && P.t < .7 && P.push.length() > 2.5; // thrown or knocked onto the spikes?
   if (g.place !== 'crypt' && (flung || slid) && rad > RAD - .95 && P.spikeSafe <= 0) { const a = Math.atan2(P.pos.z, P.pos.x), q = PILLARS.find(p => Math.abs(wrap(p.a - a)) * rad < p.w / 2 + .4 && P.pos.y < p.h - .6); if (q) P.impale(q, flung ? (P.bounces ? 16 : 30) : 18); // fall damage was already taken on the first bounce
     else if (flung) { const nx = P.pos.x / rad, nz = P.pos.z / rad, v = P.vel.x * nx + P.vel.z * nz; if (v > 0) { P.vel.x -= nx * v * 1.4; P.vel.z -= nz * v * 1.4; sfx.dent(); g.shake(.5); } } }
@@ -216,7 +214,7 @@ function step(h) {
 let beat = 0; const PAT = [1, 0, 0, .5, 0, 0, .8, 0], PAT2 = [1, 0, .5, .6, 0, .5, .9, .4];
 function advance(dt) {
   g.real = (g.real || 0) + dt; if (g.endT !== undefined) g.endT += dt; pollPad(dt); if (g.mode === 'pause') return; if (g.mode === 'title') { title.update(dt); return; }
-  if (g.place === 'crypt') crypt.update(dt); else g.wind.update(dt);
+  if (g.place === 'crypt') { crypt.clear.value.copy(view.piv); crypt.update(dt); } else g.wind.update(dt);
   g.intro?.update(dt); if (g.mode === 'play') g.clock += dt; // real fight time: pauses and the cutscene do not count
   let s = dt; if (g.hitstop > 0) { g.hitstop -= dt; s *= .04; } else if (g.slowT > 0) { g.slowT -= dt; s *= g.slowK; }
   g.cut?.update(dt); const n = Math.max(1, Math.ceil(s * 120)); for (let i = 0; i < n; i++) step(s / n);

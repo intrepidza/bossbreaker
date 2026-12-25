@@ -162,7 +162,11 @@ export const sfx = {
   splat: big => { if (rec('splat', big ? 1.2 : .85, big ? .92 : 1.05)) return; noise('bandpass', 1400, 320, 2.2, .4, .012, big ? .3 : .18, .03); noise('lowpass', 900, 200, 3, .35, .02, .22, .1); },
   burst: () => { if (rec('burst')) return; noise('lowpass', 2400, 110, 1.2, 1, .002, .42); noise('bandpass', 1100, 260, 2.4, .7, .01, .4, .03); noise('bandpass', 1700, 500, 3, .35, .03, .5, .16); tone('sine', 150, 32, .9, .002, .34); },
   // Mother Veyra's bell: cracked bronze, so the partials sit slightly wrong against each other and beat
+  // a smaller bell answering: the same strike, fewer voices, soon gone
+  chime: (p = 1, k = 1) => { const f = 92 * p; for (const [m, v, d] of [[1, .4, 1.5], [1.183, .26, 1.1], [2, .28, .8], [3.01, .14, .4]]) tone('sine', f * m, f * m * .997, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .2 * k, .002, .1); },
   knell: (p = 1, k = 1) => { const f = 92 * p; for (const [m, v, d] of [[.5, .34, 3.4], [1, .4, 3], [1.012, .22, 2.6], [1.183, .3, 2.2], [1.506, .2, 1.8], [2, .3, 1.5], [2.03, .16, 1.2], [2.514, .15, 1], [3.01, .12, .7], [4.17, .09, .45], [5.43, .06, .3]]) tone('sine', f * m, f * m * .997, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .26 * k, .002, .14); noise('bandpass', 520 * p, 480, 9, .3 * k, .004, .5); },
+  // a falling bell bursting: a hard crack, a bright broken clang, pieces scattering, water
+  shatter: (p = 1, k = 1) => { noise('lowpass', 3200, 120, .8, .75 * k, .002, .3); for (const [m, d] of [[1, .7], [1.34, .5], [1.91, .4], [2.63, .3], [3.7, .22]]) tone('triangle', 330 * p * m, 322 * p * m, .13 * k / Math.sqrt(m), .002, d); noise('highpass', 5200, 2600, .8, .3 * k, .002, .22, .03); for (let i = 0; i < 4; i++) tone('sine', r(1500, 3800), r(1400, 3500), .035 * k, .002, .12, r(.08, .5)); tone('sine', 90, 34, .55 * k, .003, .3); },
   thunder: () => { if (rec('thunder')) return; noise('highpass', 6500, 1800, .7, .8, .001, .12); noise('bandpass', 2400, 300, .8, .9, .002, .35); noise('lowpass', 700, 50, .7, 1, .01, 1.7, .05); tone('sine', 72, 26, .9, .004, 1.2); tone('sawtooth', 118, 122, .07, .05, .9, .1); },
   thunderFar: v => { noise('lowpass', 240, 60, .7, .42 * v, .25, 2.4); noise('lowpass', 420, 90, .8, .2 * v, .05, .9, .35); tone('sine', 48, 30, .22 * v, .3, 1.8); },
   boom: () => { tone('sine', 130, 18, 1, .002, 2.2); noise('lowpass', 5000, 50, .7, 1, .001, 1.9); noise('bandpass', 900, 180, .8, .8, .01, 1.2, .06); tone('sine', 2100, 1900, .06, .05, 2.4, .1); },
@@ -200,6 +204,9 @@ export const sfx = {
   axe: () => { if (rec('whirlwind')) return; // once a turn: the whooshes overlap into one long whirl
     noise('bandpass', 170, 760, 1.1, .62, .1, .26); tone('sine', 90, 52, .3, .06, .22); },
   gale: () => { if (rec('whirlwind', .8, .9)) return; noise('bandpass', 320, 1150, 1.5, .55, .3, .9); noise('lowpass', 600, 220, .8, .4, .2, 1); },
+  // something under the water, coming up; then the hands breaking the surface
+  burble: () => { for (let i = 0; i < 7; i++) { const f = r(90, 230), t = i * r(.08, .13); tone('sine', f, f * r(1.7, 2.6), .16, .01, .09, t); } noise('lowpass', 260, 520, 2, .2, .5, .3); },
+  grasp: () => { noise('lowpass', 2600, 400, .8, .5, .004, .35); noise('bandpass', 700, 1500, 3, .16, .05, .5, .03); for (let i = 0; i < 4; i++) tone('sawtooth', r(120, 190), r(70, 110), .035, .05, .4, i * .04); },
   gather: () => { tone('sine', 220, 660, .09, .42, .2); noise('bandpass', 900, 2600, 2, .1, .46, .16); },
   lunge: () => { noise('bandpass', 700, 3200, 1.3, .42, .07, .3); noise('highpass', 6500, 3800, .8, .1, .05, .55); [1319, 1760, 2637].forEach((f, i) => tone('sine', f, f * .985, .045, .01, .5, .03 + i * .045)); tone('sine', 120, 62, .3, .01, .22); },
   crit: () => { if (rec('crit')) return; metal(.2, .5, 980); noise('highpass', 4200, 1500, .8, .6, .001, .16); tone('sine', 210, 48, .8, .002, .3); },
