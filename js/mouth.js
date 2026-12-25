@@ -4,15 +4,16 @@ import * as T from 'three';
 import { clamp, smooth, lerp } from './rig.js';
 
 export const MOUTH = 'new';
-const hs = n => { const s = Math.sin(n * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); }, no = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), u = smooth(x - i), v = smooth(y - j), w = smooth(z - k), q = (a, b, c) => hs(a * 1.31 + b * 57.7 + c * 113.3); return lerp(lerp(lerp(q(i, j, k), q(i + 1, j, k), u), lerp(q(i, j + 1, k), q(i + 1, j + 1, k), u), v), lerp(lerp(q(i, j, k + 1), q(i + 1, j, k + 1), u), lerp(q(i, j + 1, k + 1), q(i + 1, j + 1, k + 1), u), v), w); };
+const hs = n => { const s = Math.sin(n * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
+export const no = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), u = smooth(x - i), v = smooth(y - j), w = smooth(z - k), q = (a, b, c) => hs(a * 1.31 + b * 57.7 + c * 113.3); return lerp(lerp(lerp(q(i, j, k), q(i + 1, j, k), u), lerp(q(i, j + 1, k), q(i + 1, j + 1, k), u), v), lerp(lerp(q(i, j, k + 1), q(i + 1, j, k + 1), u), lerp(q(i, j + 1, k + 1), q(i + 1, j + 1, k + 1), u), v), w); };
 const C = h => new T.Color(h), PIVOT = [0, -.04, .16];
 const HUE = { root: C(0x5a3a18), ivory: C(0xcdb988), tip: C(0xeae0c6), tartar: C(0x7d5a28), gum: C(0x7c3a3c), gumDark: C(0x1e0f10), palate: C(0x6b3436), throat: C(0x0a0304), lip: C(0x120b0a), hide: C(0x33231a), chin: C(0x4b3524), tongue: C(0x8a4146), tongueDark: C(0x33141a), raw: C(0x4d1517) };
-class Sheet { // gathers patches of surface, then becomes one mesh
+export class Sheet { // gathers patches of surface, then becomes one mesh
   constructor() { this.p = []; this.c = []; this.i = []; }
   grid(nu, nv, at, hue, flip) { const o = this.p.length / 3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const q = at(i / nu, j / nv), k = hue(i / nu, j / nv, q); this.p.push(...q); this.c.push(k.r, k.g, k.b); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = o + j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; flip ? this.i.push(a, c, b, b, c, d) : this.i.push(a, b, c, b, d, c); } }
   mesh(mat) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3)); g.setIndex(this.i); g.computeVertexNormals(); const m = new T.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.userData.noCut = true; return m; }
 }
-const mix = (a, b, k, o = new T.Color()) => o.copy(a).lerp(b, clamp(k));
+export const mix = (a, b, k, o = new T.Color()) => o.copy(a).lerp(b, clamp(k));
 let id = 0;
 // a tooth: root at p, growing along d, bending by b. rx, rz: half-widths. snap: share of it left, for a broken one
 function tooth(S, p, d, h, rx, rz, b = [0, 0, 0], snap = 1) {

@@ -8,6 +8,7 @@ import { ground, cuts, cuttable } from './ground.js';
 import { FLOOR, SCALE, detailFloor } from './floor.js';
 import { EARS, makeEars } from './ears.js';
 import { MOUTH, makeMouth } from './mouth.js';
+import { HANDS, makeHand } from './hands.js';
 import { PILLAR, stoneMats, dressStone } from './pillar.js';
 
 const std = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: .8, ...o });
@@ -163,15 +164,15 @@ export function makeGnoll(scene) {
   if (first) for (const s of [1, -1]) for (let i = 0; i < 4; i++) add(rig.jaw, new T.ConeGeometry(.016, i ? .06 : .11, 5), bone, s * .058, .015, .31 - i * .07);
   mats.push(fur(rig.jaw, { n: 60, e: [.09, .05, .17], at: [0, -.05, .14], len: .14, color: 0x5a3c22, comb: [0, -1, -.4], keep: n => n.y < 0 }));
   // limbs
-  const claws = [], broken = [], fingers = [], toes = [], nail = std(0x1c1714, { roughness: .35 });
+  const claws = [], broken = [], fingers = [], toes = [], nail = std(0x1c1714, { roughness: .35 }), handSkin = new T.MeshStandardMaterial({ vertexColors: true, roughness: .82, side: T.DoubleSide }); if (HANDS !== 'old') mats.push(handSkin);
   rig.side.forEach((f, i) => {
     f.ua.add(limb(.82, .19, .125, hide)); add(f.ua, sph(.21), hide); f.fa.add(limb(.84, .135, .09, hide)); add(f.fa, sph(.135), hide);
     mats.push(fur(f.ua, { n: 300, L: .8, r: [.21, .13], len: .2, color: FUR, spots: 3 + i, comb: [0, 1, -.2] }), fur(f.ua, { n: 130, e: [.23, .2, .23], len: .25, color: 0x5a3b21, comb: [0, .6, -.5] }), fur(f.fa, { n: 330, L: .76, r: [.15, .1], len: .24, color: 0x94663a, spots: 1 + i, comb: [0, 1, -.5] }));
     add(f.fa, new T.TorusGeometry(.115, .03, 5, 12), rope, 0, .7, 0, Math.PI / 2);
     const cm = std(0x1c1714, { roughness: .35, emissive: 0xff5a0a, emissiveIntensity: 0 }); claws.push(cm);
-    add(f.hand, box(.23, .2, .1), skin, 0, .08); // fingers extend +Y and curl toward +Z (the palm)
+    if (HANDS === 'old') { add(f.hand, box(.23, .2, .1), skin, 0, .08); // fingers extend +Y and curl toward +Z (the palm)
     for (let k = 0; k < 4; k++) { const x = (k - 1.5) * .068, g = new T.Group(); g.position.set(x, .17, .01); g.rotation.set(.35, 0, -(k - 1.5) * .16); f.hand.add(g); fingers.push({ g, i, k, x: .35, z: -(k - 1.5) * .16, a: 0, v: 0, t: rnd(2) }); add(g, sph(.041, 7, 5), skin); g.add(limb(.14, .036, .03, skin, 6)); const c = add(g, new T.ConeGeometry(.032, .27, 6), cm, 0, .25, .035, .3); if (f.s > 0 && k % 2) broken.push(c); }
-    const th = add(f.hand, new T.ConeGeometry(.032, .22, 6), cm, f.s * -.15, .13, .05, .3, 0, f.s * .8);
+    const th = add(f.hand, new T.ConeGeometry(.032, .22, 6), cm, f.s * -.15, .13, .05, .3, 0, f.s * .8); } else { const h = makeHand(f.hand, f, i, { cm, fur, rnd, skin: handSkin }); fingers.push(...h.fingers); broken.push(...h.broken); mats.push(...h.mats); }
     f.th.add(limb(.72, .22, .12, hide)); f.sh.add(limb(.7, .125, .075, hide)); add(f.sh, sph(.12), hide); f.mt.add(limb(.44, .075, .07, skin));
     mats.push(fur(f.th, { n: 340, L: .7, r: [.23, .13], len: .2, color: FUR, spots: 5 + i, comb: [0, 1, -.3] }), fur(f.sh, { n: 200, L: .62, r: [.13, .08], len: .15, color: 0x94663a, comb: [0, 1, -.4] }));
     // paw: arched instep, heel and ball pads, four jointed toes that grip, a dewclaw, shaggy ankle

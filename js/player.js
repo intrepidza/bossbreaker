@@ -85,10 +85,10 @@ export const CLIPS = {
 };
 for (const k in CLIPS) CLIPS[k] = makeClip(P0, CLIPS[k]);
 
-const HOLDABLE = new Set(['light1', 'light2', 'light3', 'airLight']), HOLD = .2; // button still down this long after the swing starts = heavy
+const HOLDABLE = new Set(['light1', 'light2', 'light3', 'airLight']), HOLD = .2, CHARGED = .33, CHARGE_MAX = .92; // button still down this long after the swing starts = heavy; then this much longer for the lightning (0.8 s after the press) and for the swing to come by itself (1.5 s)
 const ROLL_MIN = 25; // of 100
-// Two-handed axe: double damage, no blocking, swings a little slower. Its held heavy is the cyclone.
-const AXE_DMG = 2, AXE_RATE = .87, SPIN = 25, TURNS = 4, MAX_TURNS = 10, TURN_COST = 24, SPIN_COST = 28; // radians a second; turns he commits to, most turns, stamina for each of the first ones and for each extra one
+// Two-handed axe: 1.6 times the damage (its finishing stab only a third more), fills the stagger bar faster, no blocking, swings a little slower. Its held heavy is the cyclone.
+const AXE_DMG = 1.6, AXE_POST = 1.6, AXE_STAB = 4 / 3, AXE_RATE = .87, SPIN = 25, TURNS = 4, MAX_TURNS = 10, TURN_COST = 24, SPIN_COST = 28; // radians a second; turns he commits to, most turns, stamina for each of the first ones and for each extra one
 const AXE0 = pose({ hy: -.07, hw: -.2, hp: .08, cp: .08, rx: -.22, ry: 1.06, rz: .43, bx: -.5, by: .8, bz: .02 }, P0), AXERUN = pose({ hy: -.012, hw: 0, hp: .22, cp: .1, cw: 0, rx: -.27, ry: 1.14, rz: .5, bx: -.7, by: .6, bz: -.2 }, P0);
 const ONE_HAND = new Set(['drink', 'swap', 'roll', 'knock', 'held', 'thrown', 'impaled', 'stunned']), BUSY = new Set(['drink', 'swap']);
 export const LUNGE = .75; // seconds of left click held on the run before the sliding lunge
@@ -306,8 +306,8 @@ export class Player {
     }
     if (this.weapon === 'axe' && HOLDABLE.has(this.state) || this.state === 'airHeavy' && this.weapon === 'axe') h *= AXE_RATE; // heavier swings
     const spinning = this.state === 'cyclone' && !this.spinEnd && old + h >= .3 && !(this.spinEnd = this.spinOver(h));
-    if (spinning) this.t = .3; else if (wait) { /* top of the wind-up: tap or hold? */ } else if (this.state === 'heavy' && old < c.hold && old + h >= c.hold && In.held.heavy && this.charge < 1.6) { // hold to charge
-      this.charge += h; this.rig.fl.vr += rnd(-1, 1) * this.charge * .35; if (this.charge >= .7 && !this.charged) { this.charged = true; this.lightning(); }
+    if (spinning) this.t = .3; else if (wait) { /* top of the wind-up: tap or hold? */ } else if (this.state === 'heavy' && old < c.hold && old + h >= c.hold && In.held.heavy && this.charge < CHARGE_MAX) { // hold to charge
+      this.charge += h; this.rig.fl.vr += rnd(-1, 1) * this.charge * .35; if (this.charge >= CHARGED && !this.charged) { this.charged = true; this.lightning(); }
     } else if (this.state === 'airHeavy' && old < .3 && old + h >= .3 && this.airborne && this.pos.y > .7) { /* hang with the blade raised */ }
     else this.t += h;
     if (this.state === 'jump' && old < .06 && this.t >= .06 && !this.airborne) { this.airborne = true; this.vy = 6.6; sfx.roll(); this.g.fx.dust(this.pos.x, this.pos.z, 6, 1.4, .3); }
@@ -333,7 +333,7 @@ export class Player {
       const y = this.state === 'roll' ? this.rollYaw : R.yaw; const k = 1 - Math.exp(-(c.move ? 40 : 12) * h); this.vel.x += (Math.sin(y) * s - this.vel.x) * k; this.vel.z += (Math.cos(y) * s - this.vel.z) * k;
     }
     if (c.hit && !this.swung && t > c.hit[0] - .05) { this.swung = true; this.state === 'dash' ? sfx.lunge() : c.big ? sfx.heavySwing() : sfx.swing(rnd(.9, 1.15)); this.trail.a = []; }
-    if (this.state === 'swap' && old < .22 && t >= .22) { this.equip(this.next); sfx.swap(); this.g.note(this.next === 'axe' ? 'Axe: double damage, no blocking' : 'Sword and shield'); }
+    if (this.state === 'swap' && old < .22 && t >= .22) { this.equip(this.next); sfx.swap(); this.g.note(this.next === 'axe' ? 'Axe: 60% more damage, no blocking' : 'Sword and shield'); }
     if (this.state === 'drink') { this.showFlask(t > .12 && t < 1.15); if (!this.healed && t > .5) { this.healed = true; sfx.drink(); } if (this.healed === true && t > .72) { this.healed = 2; this.flasks--; this.bleed = 0; this.hp = Math.min(this.hpMax, this.hp + 48); sfx.heal(); this.mend.flash(); this.g.mended(); } }
     if (this.state === 'die') return;
     if (t >= c.dur || (t > c.cancel && In.world.lengthSq() > .1 && !(c.hit && t < c.cancel + .08))) this.endAct();
@@ -347,7 +347,7 @@ export class Player {
   // per-frame look of the blade; blue is reserved for this so it never reads as a boss warning
   draw(dt) {
     const spin = this.state === 'cyclone' && this.t >= .27 && this.t <= .36; this.whirl.update(dt, spin, this.pos); this.mend.update(dt); this.trail.life = spin ? .21 : this.state === 'dash' ? .3 : .15;
-    const cut = this.g.cut, on = this.state === 'heavy' && this.t < 1, want = cut ? cut.glow : this.weapon === 'axe' ? 0 : this.lungeT > .14 ? this.lungeT / LUNGE * .55 : on ? (this.charged ? 1 : clamp(this.charge / .7) * .4) : 0; this.glow = damp(this.glow, want, want ? 7 : 5, dt); const k = this.glow, fl = 1 + Math.sin(this.g.real * 47) * .12;
+    const cut = this.g.cut, on = this.state === 'heavy' && this.t < 1, want = cut ? cut.glow : this.weapon === 'axe' ? 0 : this.lungeT > .14 ? this.lungeT / LUNGE * .55 : on ? (this.charged ? 1 : clamp(this.charge / CHARGED) * .4) : 0; this.glow = damp(this.glow, want, want ? 7 : 5, dt); const k = this.glow, fl = 1 + Math.sin(this.g.real * 47) * .12;
     this.bladeMat.emissiveIntensity = k * 2.6 * fl; for (const m of this.halo) { m.visible = k > .02; m.material.opacity = Math.min(.8, m.userData.a * k * fl * 1.7); }
     this.trail.color(this.charged || this.state === 'dash' ? 0x2f8bff : 0xfff4e0); this.ghosts.update(dt);
     if (k > .15) { const fx = this.g.fx; this.tip.getWorldPosition(pt); if (fx.boltLight.intensity < 16 * k) { fx.boltLight.position.copy(pt); fx.boltLight.intensity = 16 * k; }
@@ -375,7 +375,7 @@ export class Player {
     const c = this.clip; if (!c || !c.hit) return; const on = this.t >= c.hit[0] - .04 && this.t <= c.hit[1] + .05;
     this.hilt.getWorldPosition(hp1); this.tip.getWorldPosition(hp2); if (on) this.trail.push(hp1, hp2);
     const by = this.state === 'dash' && this.pastYaw != null; if (this.t < (by ? .09 : c.hit[0]) || this.t > c.hit[1]) return; // from close in he is past Skarn almost at once
-    const dmg = c.dmg * (this.charged && this.state === 'heavy' ? 1.6 : 1) * (this.weapon === 'axe' ? AXE_DMG : 1);
+    const dmg = c.dmg * (this.charged && this.state === 'heavy' ? 1.6 : 1) * (this.weapon === 'axe' ? this.state === 'riposte' ? AXE_STAB : AXE_DMG : 1);
     // hits are judged as if both stood on level ground, however deep in a crater either is
     this.g.pack.strike(hp1, hp2, this.cutPups, V(Math.sin(this.rig.yaw), 0, Math.cos(this.rig.yaw)), dmg, this.state === 'cyclone' ? .8 : .42, this.rig.sink); if (this.hitDone) return; { const lift = this.rig.sink - this.g.boss.rig.sink; hp1.y += lift; hp2.y += lift; }
     const B = this.g.boss; if (!B.alive) return;
@@ -385,7 +385,7 @@ export class Player {
       const gap = segDist(hp1, hp2, a, b, pt); if (gap < r * B.rig.S + .1 + past) {
         if (past && gap > r * B.rig.S) { const ab = b.clone().sub(a), q = a.clone().addScaledVector(ab, clamp(pt.clone().sub(a).dot(ab) / (ab.lengthSq() || 1))); pt.lerp(q, 1 - r * B.rig.S / gap); } // blood and cut belong on his skin
         this.hitDone = true; const ch = this.charged && this.state === 'heavy'; const dir = tv.set(Math.sin(this.rig.yaw), .2, Math.cos(this.rig.yaw)).addScaledVector(a.set(Math.cos(this.rig.yaw), 0, -Math.sin(this.rig.yaw)), this.state === 'light1' ? .8 : this.state === 'light2' ? -.8 : 0).normalize();
-        B.damage(dmg, c.post * (ch ? 1.6 : 1), pt, dir, c, this, o1, { cap: [o1, v1, o2, v2, r], charged: ch });
+        B.damage(dmg, c.post * (ch ? 1.6 : 1) * (this.weapon === 'axe' ? AXE_POST : 1), pt, dir, c, this, o1, { cap: [o1, v1, o2, v2, r], charged: ch });
         if (this.state === 'cyclone') B.wound();
         this.stains.splash(pt, c.big ? 1.9 : 1.6, c.crit ? .5 : c.big ? .24 : .14); // spray-back
         if (ch) { const w = pt.clone(); this.g.fx.sparks(w, 70, [.4, .72, 1], 11); this.g.fx.boltLight.position.copy(w); this.g.fx.boltLight.intensity = 90; for (let i = 0; i < 5; i++) { const e = w.clone().add(V(rnd(-1.3, 1.3), rnd(-1, 1.3), rnd(-1.3, 1.3))); this.g.fx.bolt(() => w, () => e, { n: 9, t: .3, w: .13, amp: .3 }); } sfx.zap(); }
