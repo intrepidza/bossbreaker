@@ -186,6 +186,7 @@ export class Rig {
     this.neck.quaternion.copy(this.hips.quaternion).multiply(this.chest.quaternion).invert()
       .multiply(_q.setFromEuler(_e.set(p[I.np] + F.p * 1.3, p[I.nw] + F.y * 1.2, p[I.nr] + F.r)));
     this.jaw.rotation.x = p[I.jw];
+    if (this.lung !== undefined) { const l = this.lung; this.chest.scale.set(1 + l * .085, 1 + l * .04, 1 + l * .15); this.neck.scale.set(1 / this.chest.scale.x, 1 / this.chest.scale.y, 1 / this.chest.scale.z); } // ribcage fills; the head keeps its size
     this.hips.updateMatrix(); this.chest.updateMatrix(); this.chestM.multiplyMatrices(this.hips.matrix, this.chest.matrix);
     for (const f of this.side) {
       const L = f.s > 0, o = L ? I.lx : I.rx, q = L ? I.sx : I.bx;

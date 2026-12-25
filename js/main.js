@@ -70,7 +70,7 @@ function pollPad(dt) {
     if (input.padOn) { x = dz(p.axes[0]); z = -dz(p.axes[1]); if (g.mode === 'play') { input.mx += dz(p.axes[2]) * 1150 * dt; input.my += dz(p.axes[3]) * 750 * dt; } }
     const dn = i => now[i] && !was[i];
     if (g.mode === 'play') { if (dn(0)) input.press('jump'); if (dn(5) || dn(7)) input.press('light'); if (dn(2)) input.press('heal'); if (dn(3)) input.press('swap'); if (dn(11)) g.lock = !g.lock; if (dn(8) && g.practice) arm(!g.armed); if (now[1]) bT += dt; else { if (was[1] && bT < .24) input.press('roll'); bT = 0; } if (dn(9)) pause(); }
-    else if (g.mode === 'intro') { if (dn(9) || dn(0)) g.intro.finish(); } else if (g.mode === 'cut') { if (dn(9)) g.cut.skip(); } else if (dn(9) || dn(0)) { if (g.mode === 'pause') resume(); else if (g.mode === 'title' || g.endT > 2) start(); }
+    else if (g.mode === 'intro') { if (dn(9) || dn(0)) g.intro.finish(); } else if (g.mode === 'cut') { if (dn(9)) g.cut.skip(); } else if (dn(9) || dn(0)) { if (g.mode === 'pause') resume(); else if (idle()) reveal(); else if (g.mode === 'title' || g.endT > 2) start(); }
     input.pad = now;
   }
   const k = input.keys, K = (a, b) => k.has(a) || k.has(b); x += K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft'); z += K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown');
@@ -126,10 +126,15 @@ function tune() { g.mode === 'title' && opt.music ? music.play() : music.stop();
 // browsers keep a page silent until the first click or key press
 function wake(e) { if (g.mode !== 'title' || e?.target.closest?.('#go,#goprac,#music')) return; audio.init(); audio.volume(opt.vol); tune(); }
 for (const e of ['pointerdown', 'click', 'keydown']) addEventListener(e, wake, true);
+// The page opens on the name and the centrepiece alone. Browsers keep sound off until the first click or key, so that press opens the menu and starts the music together.
+const idle = () => g.mode === 'title' && $('title').classList.contains('idle');
+function reveal() { audio.init(); audio.volume(opt.vol); tune(); $('title').classList.remove('idle'); }
+addEventListener('click', e => { if (idle()) { e.preventDefault(); e.stopPropagation(); reveal(); } }, true);
+addEventListener('keydown', e => { if (!idle() || e.repeat || e.ctrlKey || e.altKey || e.metaKey || /^(Tab|Escape|Shift|Control|Alt|Meta|F\d*|f|CapsLock)/.test(e.key)) return; e.preventDefault(); e.stopPropagation(); reveal(); addEventListener('keyup', () => setTimeout(() => g.mode === 'title' && $('go').focus({ preventScroll: true })), { once: true }); }, true); // the focus waits for the key to come up, so one press can't also start the fight
 document.addEventListener('visibilitychange', () => { if (g.mode === 'title') audio.suspend(document.hidden); });
 const musicLabel = () => { $('music').textContent = `Music: ${opt.music ? 'on' : 'off'}`; }; musicLabel();
 $('music').onclick = () => { audio.init(); audio.volume(opt.vol); if (opt.music && !music.on) { tune(); return; } opt.music = !opt.music; store.set('music', opt.music); musicLabel(); tune(); }; // the very first click only wakes the sound
-function show(id) { tune(); $('vig').hidden = g.mode === 'title'; for (const s of ['title', 'pause', 'end', 'board']) $(s).hidden = s !== id; $('hud').classList.toggle('on', id !== 'title' && !g.cut && g.mode !== 'intro'); }
+function show(id) { tune(); if (id !== 'title') $('title').classList.remove('idle'); $('vig').hidden = g.mode === 'title'; for (const s of ['title', 'pause', 'end', 'board']) $(s).hidden = s !== id; $('hud').classList.toggle('on', id !== 'title' && !g.cut && g.mode !== 'intro'); }
 function start() {
   audio.init(); audio.volume(opt.vol); g.cut?.dispose(); g.cut = null; g.intro?.hide(); g.intro = null; P.reset(); B.reset(); g.pack.reset(); g.vents.reset(); g.storm.reset(); g.fx.clear(); g.fx.wash(); PILLARS.forEach(p => p.clean()); g.dark = 0; Object.assign(g, { mode: 'play', lock: true, active: true, hitstop: 0, slowT: 0, trauma: 0, endT: 0, force: null, startT: g.time, clock: 0 }); input.buf = null; hpLag = 100; bLag = 1; dmgSum = 0; view.yaw = 0; view.pitch = .17; view.piv.set(0, 1.5, -8);
   // practice drops straight in, as do test runs and anyone who prefers less motion

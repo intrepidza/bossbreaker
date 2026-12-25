@@ -1,4 +1,4 @@
-// Every effect is synthesised. The one recording is the title music, audio/title.mp3.
+// Effects are synthesised, apart from the recordings listed in BANK. Title music: audio/title.mp3.
 let gale, ac, out, noiseBuf, vol = .7;
 export const audio = {
   init() {
@@ -8,7 +8,7 @@ export const audio = {
     out = ac.createGain(); out.gain.value = vol; out.connect(comp); comp.connect(ac.destination);
     noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    wind();
+    wind(); audio.ready = loadBank();
   },
   volume(v) { vol = v; if (out) out.gain.value = v; if (master) master.gain.value = v; },
   wind(k) { if (gale) { gale.g.gain.setTargetAtTime(.018 + k * .042, ac.currentTime, .25); gale.f.frequency.setTargetAtTime(300 + k * 330, ac.currentTime, .3); } },
@@ -37,6 +37,52 @@ export const music = {
   },
 };
 const r = (a, b) => a + Math.random() * (b - a);
+// ---------- recordings ----------
+// audio/sfx/flesh1.wav, flesh2.wav ... n = how many there are. Replace a file under the same name and it just works: silence at the
+// front is skipped, the volume is evened out and long tails fade, all here, never in the file. A missing file falls back to the synth.
+// at: share of the peak that counts as the start; max: seconds kept; db: loudness of the loudest moment; solo: a new one fades out the last
+// voice: Skarn has one throat. A sound of higher or equal rank cuts off the one before; a lower one is swallowed, so a grunt never hides a warning.
+// Listed in the order they are fetched: what is heard first and most often comes first.
+const BANK = {
+  swing: { n: 4, at: .3, max: .5, db: -24 },
+  flesh: { n: 4, at: .4, max: .7, db: -16 },
+  block: { n: 4, at: .3, max: .7, db: -16 },
+  roar: { n: 4, at: .3, max: 2.2, db: -11, voice: 3 },
+  growl: { n: 4, at: .25, max: 1.1, db: -19, voice: 2 },
+  snarl: { n: 4, at: .25, max: 1, db: -18, voice: 2 },
+  rear: { n: 4, at: .25, max: 1, db: -18, voice: 2 },
+  heavySwing: { n: 4, at: .3, max: .5, db: -21 },
+  hurt: { n: 4, at: .3, max: .5, db: -17 },
+  parry: { n: 4, at: .3, max: 1, db: -15 },
+  slam: { n: 4, at: .4, max: 2.4, db: -13, solo: true },
+  yelp: { n: 4, at: .25, max: .5, db: -17, voice: 3 },
+  fire: { n: 4, at: .2, max: 1.9, db: -16 },
+  thunder: { n: 4, at: .3, max: 2.6, db: -12, solo: true },
+  burst: { n: 4, at: .3, max: .9, db: -13 },
+  laugh: { n: 4, at: .2, max: 2, db: -17, voice: 3 },
+  howl: { n: 4, at: .12, max: 2.2, db: -14, voice: 3, layer: true },
+  pupGrowl: { n: 4, at: .25, max: .6, db: -23 },
+  pupYelp: { n: 4, at: .25, max: .5, db: -21 },
+  enrage: { n: 4, at: .2, max: 2.4, db: -8.5, voice: 3 },
+  die: { n: 4, at: .2, max: 2.4, db: -11, voice: 3 },
+};
+let throat = null;
+const loadBank = () => Promise.all(Object.entries(BANK).flatMap(([name, B]) => { B.takes = []; return Array.from({ length: B.n }, async (_, i) => { try { const q = await fetch(`audio/sfx/${name}${i + 1}.wav`); if (!q.ok) return; B.takes.push(measure(await ac.decodeAudioData(await q.arrayBuffer()), B)); } catch { /* the synth stands in */ } }); }));
+function measure(buf, B) { // where the sound starts and ends, and the gain that brings it to B.db
+  const n = buf.length, sr = buf.sampleRate, x = new Float32Array(n); for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / buf.numberOfChannels; }
+  let pk = 0; for (const v of x) pk = Math.max(pk, Math.abs(v)); if (pk < .001) throw 0; let a = 0, z = n - 1; while (Math.abs(x[a]) < pk * B.at) a++; while (Math.abs(x[z]) < pk * .015) z--; a = Math.max(0, a - sr * .004 | 0);
+  const w = sr * .05 | 0; let top = 0; for (let i = a; i < z; i += w >> 1) { let q = 0; for (let j = i; j < Math.min(n, i + w); j++) q += x[j] * x[j]; top = Math.max(top, q / w); }
+  return { buf, from: a / sr, len: Math.min(B.max, (z - a) / sr), gain: Math.min(8, 10 ** (B.db / 20) / Math.sqrt(top)) };
+}
+function rec(name, k = 1, rate = 1, dur = 9, rank = BANK[name].voice) { // plays one of the takes, never the same twice running; false if there are none
+  const B = BANK[name]; if (!ac || !B.takes?.length) return false; if (rank !== undefined && throat && throat.rank > rank) return true; let q; do q = B.takes[Math.random() * B.takes.length | 0]; while (q === B.last && B.takes.length > 1); B.last = q; rate *= r(.96, 1.04);
+  const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime, T = Math.min(dur, q.len / rate), fade = Math.min(.35, T * .3), v = q.gain * k; s.buffer = q.buf; s.playbackRate.value = rate; s.connect(g); g.connect(out);
+  g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .003); g.gain.setValueAtTime(v, t + T - fade); g.gain.linearRampToValueAtTime(0, t + T); s.start(t, q.from); s.stop(t + T + .02);
+  const hush = o => { if (!o) return; o.g.gain.cancelScheduledValues(t); o.g.gain.setTargetAtTime(0, t, .05); o.s.stop(t + .3); }, me = { s, g, rank, name };
+  if (B.solo) { hush(B.now); B.now = me; } if (rank !== undefined) { if (!(B.layer && throat?.name === name)) hush(throat); throat = me; }
+  s.onended = () => { if (B.now === me) B.now = null; if (throat === me) throat = null; };
+  return true;
+}
 function env(peak, a, d, t0 = 0) {
   const g = ac.createGain(), t = ac.currentTime + t0; g.gain.setValueAtTime(.0001, t);
   g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d); g.connect(out); return g;
@@ -77,41 +123,44 @@ function wind() {
 }
 const metal = (p, d, base) => [1, 1.51, 2.32, 3.17, 4.61].forEach((m, i) => tone(i ? 'sine' : 'triangle', base * m * r(.98, 1.02), base * m * .99, p / (1 + i * .5), .002, d / (1 + i * .4)));
 export const sfx = {
-  swing: (p = 1) => noise('bandpass', 500 * p, 2100 * p, 1.4, .32, .06, .14),
-  heavySwing: () => { noise('bandpass', 260, 1300, 1.2, .5, .09, .2); },
+  swing: (p = 1) => rec('swing', 1, p) || noise('bandpass', 500 * p, 2100 * p, 1.4, .32, .06, .14),
+  heavySwing: () => { if (rec('heavySwing')) return; noise('bandpass', 260, 1300, 1.2, .5, .09, .2); },
   claw: () => { noise('bandpass', 380, 1500, 1.1, .5, .05, .15); },
-  flesh: (big) => { noise('lowpass', 2600, 200, .8, .75, .002, big ? .2 : .12); tone('sine', big ? 150 : 190, 45, .8, .002, big ? .24 : .14); noise('bandpass', 900, 400, 3, .35, .01, .1, .02); },
+  flesh: big => rec('flesh', big ? 1.15 : .8, big ? .92 : 1.06) || sfx.thump(big),
+  thump: big => { noise('lowpass', 2600, 200, .8, .75, .002, big ? .2 : .12); tone('sine', big ? 150 : 190, 45, .8, .002, big ? .24 : .14); noise('bandpass', 900, 400, 3, .35, .01, .1, .02); },
   thud: k => { tone('sine', 120, 34, .95 * k, .003, .3); noise('lowpass', 1300, 90, .8, .85 * k, .002, .24); metal(.13 * k, .3, r(170, 260)); },
   clink: () => metal(.05, .16, r(700, 1100)),
   dent: () => { metal(.13, .28, r(150, 200)); noise('lowpass', 1200, 120, .8, .5, .002, .12); },
   splat: big => { noise('bandpass', 1400, 320, 2.2, .4, .012, big ? .3 : .18, .03); noise('lowpass', 900, 200, 3, .35, .02, .22, .1); },
-  thunder: () => { noise('highpass', 6500, 1800, .7, .8, .001, .12); noise('bandpass', 2400, 300, .8, .9, .002, .35); noise('lowpass', 700, 50, .7, 1, .01, 1.7, .05); tone('sine', 72, 26, .9, .004, 1.2); tone('sawtooth', 118, 122, .07, .05, .9, .1); },
+  burst: () => { if (rec('burst')) return; noise('lowpass', 2400, 110, 1.2, 1, .002, .42); noise('bandpass', 1100, 260, 2.4, .7, .01, .4, .03); noise('bandpass', 1700, 500, 3, .35, .03, .5, .16); tone('sine', 150, 32, .9, .002, .34); },
+  thunder: () => { if (rec('thunder')) return; noise('highpass', 6500, 1800, .7, .8, .001, .12); noise('bandpass', 2400, 300, .8, .9, .002, .35); noise('lowpass', 700, 50, .7, 1, .01, 1.7, .05); tone('sine', 72, 26, .9, .004, 1.2); tone('sawtooth', 118, 122, .07, .05, .9, .1); },
   thunderFar: v => { noise('lowpass', 240, 60, .7, .42 * v, .25, 2.4); noise('lowpass', 420, 90, .8, .2 * v, .05, .9, .35); tone('sine', 48, 30, .22 * v, .3, 1.8); },
   boom: () => { tone('sine', 130, 18, 1, .002, 2.2); noise('lowpass', 5000, 50, .7, 1, .001, 1.9); noise('bandpass', 900, 180, .8, .8, .01, 1.2, .06); tone('sine', 2100, 1900, .06, .05, 2.4, .1); },
   zap: () => { noise('highpass', 5200, 2400, 1, .5, .001, .2); tone('sawtooth', 900, 90, .2, .002, .16); tone('square', 124, 118, .09, .01, .4); },
-  block: () => { metal(.16, .32, r(330, 370)); noise('lowpass', 1800, 150, .7, .7, .002, .13); tone('sine', 120, 50, .6, .002, .16); },
-  parry: () => { metal(.24, 1.1, 720); noise('highpass', 5000, 2500, .7, .4, .001, .09); tone('sine', 170, 60, .6, .002, .2); },
+  block: () => rec('block') || sfx.clack(),
+  clack: () => { metal(.16, .32, r(330, 370)); noise('lowpass', 1800, 150, .7, .7, .002, .13); tone('sine', 120, 50, .6, .002, .16); },
+  parry: () => { if (rec('parry')) return; metal(.24, 1.1, 720); noise('highpass', 5000, 2500, .7, .4, .001, .09); tone('sine', 170, 60, .6, .002, .2); },
   guardBreak: () => { metal(.22, .7, 210); noise('lowpass', 3000, 120, .7, .9, .002, .35); },
-  hurt: () => { noise('lowpass', 1500, 130, .8, .9, .002, .18); tone('sine', 130, 38, .9, .002, .22); voice(190, 160, 110, .2, .25, 12, 600); },
+  hurt: () => { noise('lowpass', 1500, 130, .8, .9, .002, .18); tone('sine', 130, 38, .9, .002, .22); rec('hurt') || voice(190, 160, 110, .2, .25, 12, 600); },
   roll: () => { noise('lowpass', 900, 220, .7, .35, .05, .3); noise('bandpass', 1900, 900, 1, .1, .04, .14); },
   step: v => noise('lowpass', r(500, 750), 130, .8, .1 * v, .003, .07),
   bigStep: v => { noise('lowpass', 400, 80, .8, .28 * v, .004, .12); tone('sine', 75, 38, .26 * v, .003, .12); },
-  slam: () => { tone('sine', 95, 24, 1, .003, .75); noise('lowpass', 2200, 60, .7, 1, .002, .6); noise('bandpass', 700, 250, 1, .4, .05, .9, .08); },
+  slam: () => { if (rec('slam')) return; tone('sine', 95, 24, 1, .003, .75); noise('lowpass', 2200, 60, .7, 1, .002, .6); noise('bandpass', 700, 250, 1, .4, .05, .9, .08); },
   glint: red => { tone('sine', red ? 640 : 1500, red ? 560 : 1900, .15, .004, red ? .5 : .3); tone('sine', red ? 960 : 2260, red ? 840 : 2300, .09, .004, .35); if (red) tone('sawtooth', 82, 70, .28, .02, .5); },
-  growl: (d = .6) => voice(62, 88, 58, .7, d, 27, 480),
-  bark: () => voice(130, 210, 95, .6, .25, 38, 900),
-  snarl: (d = .7) => voice(95, 150, 170, .6, d, 44, 1000),
-  rear: (d = .9) => voice(70, 120, 185, .75, d, 33, 760),
-  howl: (k = 1) => { voice(120 * k, 340 * k, 210 * k, .9, 1.7, 17, 900); voice(90 * k, 255 * k, 130 * k, .6, 1.8, 29, 650); },
-  giggle: i => { const p = [1, 1.12, 1.25, 1.42, 1.6, 1.5, 1.7, 1.45, 1.3, 1.1, .95][i % 11] * r(.97, 1.04); voice(330 * p, 470 * p, 250 * p, .62, .15, 34, 1250); tone('triangle', 520 * p, 330 * p, .07, .01, .11); },
+  growl: (d = .6) => rec('growl', d < .5 ? .7 : 1, 1, d * 1.2, d < .5 ? 0 : 2) || voice(62, 88, 58, .7, d, 27, 480),
+  bark: () => rec('snarl', 1, 1.15, .45) || voice(130, 210, 95, .6, .25, 38, 900),
+  snarl: (d = .7) => rec('snarl', 1, 1, d * 1.2) || voice(95, 150, 170, .6, d, 44, 1000),
+  rear: (d = .9) => rec('rear', 1, 1, d * 1.15) || voice(70, 120, 185, .75, d, 33, 760),
+  howl: (k = 1) => { if (rec('howl', 1, k)) return; voice(120 * k, 340 * k, 210 * k, .9, 1.7, 17, 900); voice(90 * k, 255 * k, 130 * k, .6, 1.8, 29, 650); },
+  giggle: i => { if (BANK.laugh.takes?.length) { if (!i) rec('laugh'); return; } /* one recording covers the whole laugh */ const p = [1, 1.12, 1.25, 1.42, 1.6, 1.5, 1.7, 1.45, 1.3, 1.1, .95][i % 11] * r(.97, 1.04); voice(330 * p, 470 * p, 250 * p, .62, .15, 34, 1250); tone('triangle', 520 * p, 330 * p, .07, .01, .11); },
   hiss: () => { noise('highpass', 2600, 5200, .8, .16, .5, .75); noise('lowpass', 160, 420, 1, .4, .8, .45); },
-  fire: () => { noise('lowpass', 1500, 320, .7, .75, .05, 1.65); noise('bandpass', 420, 190, .8, .6, .03, 1.5); tone('sine', 70, 34, .6, .01, .5); },
+  fire: () => { if (rec('fire')) return; noise('lowpass', 1500, 320, .7, .75, .05, 1.65); noise('bandpass', 420, 190, .8, .6, .03, 1.5); tone('sine', 70, 34, .6, .01, .5); },
   douse: () => { noise('highpass', 5200, 1400, .8, .34, .01, .7); noise('lowpass', 700, 160, .8, .4, .004, .25); },
   burn: () => { noise('highpass', 3800, 1800, .8, .35, .004, .2); noise('lowpass', 900, 200, .8, .5, .002, .15); },
   yip: p => voice(430 * p, 690 * p, 380 * p, .4, .13, 38, 1700),
   yipFar: (t, i) => { tone('triangle', 620 + i * 60, 900 + i * 50, .05, .04, .16, t); tone('triangle', 880 + i * 40, 560, .05, .02, .2, t + .22); },
-  pupGrowl: () => voice(150, 215, 185, .4, .5, 44, 1050),
-  pupYelp: dead => voice(620, 880, dead ? 210 : 420, .5, dead ? .42 : .2, 26, 1900),
+  pupGrowl: () => rec('pupGrowl') || voice(150, 215, 185, .4, .5, 44, 1050),
+  pupYelp: dead => rec('pupYelp', dead ? 1.2 : 1, dead ? .82 : 1.05) || voice(620, 880, dead ? 210 : 420, .5, dead ? .42 : .2, 26, 1900),
   tear: () => { noise('bandpass', 700, 1900, 2.4, .32, .01, .16); noise('lowpass', 1100, 240, 2, .3, .01, .14, .07); },
   snap: () => { noise('highpass', 3200, 1200, 1, .5, .001, .05); tone('sine', 240, 80, .5, .002, .08); },
   brace: k => { tone('triangle', 150 + k * 110, 190 + k * 150, .12, .03, .22); noise('lowpass', 700, 180, .8, .22, .01, .16); },
@@ -124,11 +173,11 @@ export const sfx = {
   crit: () => { metal(.2, .5, 980); noise('highpass', 4200, 1500, .8, .6, .001, .16); tone('sine', 210, 48, .8, .002, .3); },
   crackle: () => noise('highpass', r(3800, 6500), 2600, 1.5, .09, .001, .05),
   inhale: () => noise('bandpass', 300, 1500, 1.6, .5, .5, .12),
-  roar: () => { voice(105, 235, 150, 1, 1.1, 31, 800); voice(210, 450, 280, .7, 1, 47, 1350); noise('bandpass', 900, 500, .7, .7, .05, .9); tone('sine', 58, 34, .8, .05, .9); },
+  roar: () => { if (rec('roar')) return; voice(105, 235, 150, 1, 1.1, 31, 800); voice(210, 450, 280, .7, 1, 47, 1350); noise('bandpass', 900, 500, .7, .7, .05, .9); tone('sine', 58, 34, .8, .05, .9); },
   stun: () => { tone('sine', 3150, 3050, .13, .02, 1.9); tone('sine', 95, 40, .8, .004, .5); },
-  enrage: () => { voice(75, 210, 130, 1, 2, 23, 620); voice(150, 390, 230, .7, 1.8, 41, 1100); tone('sine', 62, 30, .9, .3, 1.6); noise('lowpass', 500, 90, .8, .6, .4, 1.4); },
-  yelp: () => voice(280, 420, 120, .55, .4, 24, 1200),
-  die: () => { voice(170, 120, 38, .9, 2.2, 21, 700); },
+  enrage: () => { if (rec('enrage')) return; voice(75, 210, 130, 1, 2, 23, 620); voice(150, 390, 230, .7, 1.8, 41, 1100); tone('sine', 62, 30, .9, .3, 1.6); noise('lowpass', 500, 90, .8, .6, .4, 1.4); },
+  yelp: () => rec('yelp') || voice(280, 420, 120, .55, .4, 24, 1200),
+  die: () => { if (rec('die')) return; voice(170, 120, 38, .9, 2.2, 21, 700); },
   drink: () => [0, .14, .28].forEach(t => tone('sine', 260, 420, .16, .02, .08, t)),
   heal: () => { [523, 659, 784, 1047].forEach((f, i) => tone('sine', f, f * 1.004, .12, .03, .8, i * .06)); noise('highpass', 5200, 8200, .8, .1, .05, .6); tone('triangle', 196, 262, .14, .06, .6); },
   charge: () => tone('triangle', 300, 620, .15, .02, .22),

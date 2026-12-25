@@ -313,7 +313,7 @@ export class Player {
     if (this.state === 'jump' && old < .06 && this.t >= .06 && !this.airborne) { this.airborne = true; this.vy = 6.6; sfx.roll(); this.g.fx.dust(this.pos.x, this.pos.z, 6, 1.4, .3); }
     if (this.state === 'airHeavy') {
       if (this.airborne && this.t > .27) this.vy = Math.min(this.vy, -13);
-      if (old < .4 && this.t >= .4) { const y = R.yaw, x = this.pos.x + Math.sin(y) * 1.2, z = this.pos.z + Math.cos(y) * 1.2; sfx.flesh(true); this.g.fx.dust(x, z, 16, 3.4, .5, .4); this.g.fx.rocks(x, z, 7, 4); this.g.shake(.45); }
+      if (old < .4 && this.t >= .4) { const y = R.yaw, x = this.pos.x + Math.sin(y) * 1.2, z = this.pos.z + Math.cos(y) * 1.2; sfx.thump(true); this.g.fx.dust(x, z, 16, 3.4, .5, .4); this.g.fx.rocks(x, z, 7, 4); this.g.shake(.45); }
     }
     if (this.state === 'impaled' && this.t > .75) { const y = R.yaw; this.act('knock', .12); this.t = .2; this.inv = 1.35; this.airborne = this.pos.y > 0; this.push.set(Math.sin(y) * 3.5, 0, Math.cos(y) * 3.5); this.spikeSafe = 2; return; }
     const t = this.t, fwd = rootSpeed(c.move, t);

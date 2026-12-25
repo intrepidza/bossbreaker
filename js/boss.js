@@ -51,7 +51,7 @@ const DEFS = {
       [2.2, { hp: .3, cp: .3, cw: -.1, ...arm(1, .35, 2.4, 1.6, 0, 0, .4) }], [2.28, { hy: -.5, hp: .72, cp: .6, cw: .35, ...arm(1, .05, .35, 1.75, 0, -.4, .4) }], [2.85, { jw: .4 }], [3.3, { _: 1 }]] },
 
   bite: { name: 'Devouring bite (unblockable, heals)', tell: [.5, 'red'], red: 1, voice: [.05, () => sfx.snarl(.9)], tremble: [.35, .92, .03], track: [[0, .84, 3.6]],
-    hits: [{ t: [1.0, 1.22], part: 'head', dmg: 38, kind: 'heavy', un: true, heal: .1 }], move: [[.94, 1.2, 4.2, 1.35]], ev: [[1.12, () => sfx.block()]],
+    hits: [{ t: [1.0, 1.22], part: 'head', dmg: 38, kind: 'heavy', un: true, heal: .1 }], move: [[.94, 1.2, 4.2, 1.35]], ev: [[1.12, () => sfx.clack()]],
     keys: [[0, { _: 1 }], [.45, { hy: -.5, hz: -.3, hp: .38, cp: .2, np: -.4, jw: 1.0, ...arms(.95, .4, .6) }], [.92, { hy: -.58, hz: -.5, hp: .3, cp: .1, np: -.5, jw: 1.15, ...arms(1.0, .32, .5) }],
       [1.04, { hy: -.3, hz: .3, hp: .85, cp: .35, np: .05, jw: 1.1, ...arms(1.1, .9, -.2) }], [1.12, { hz: .35, np: .2, jw: 0 }], [1.35, { np: .3 }], [1.6, { np: .1, nw: .4, jw: .2 }], [1.75, { nw: -.3 }], [2.2, { _: 1 }]] },
 
@@ -120,10 +120,12 @@ const NAME = 'Skarn, Gnawer of Kings';
 const FAR = 7.2, FAR_T = .4, RUN_AT = 1.1; // metres and seconds away before he charges; length of the wind-up
 const QUAD = pose({ hy: -.5, hz: -.1, hp: 1.02, cp: .3, np: -.12, fw: 1, bz: .75, sz: .75 }, G0);
 const DEAD = new Set(['die', 'finale', 'skewer']);
+const RAGE_AT = .33, GUARD = 1; // he enrages the moment his health falls to this share; seconds nothing can hurt him as he does
 const RAGE_HP = .5; // enraging brings his health back up to this share of the maximum
 const TRIPLE = .35; // chance that a pounce leads into the triple slam
 const CRIT = .1, SHOCK = 1.25; // crit chance (double damage); damage multiplier while shocked
 
+const SHOUT = { roar: .88, howl: .6, enrage: .66, summon: .74, taunt: .44, triumph: .66 }; // when the big voices let go: he fills his lungs up to then and empties them after
 const v1 = V(), v2 = V(), v3 = V(), pa = V(), pb = V(), pt = V();
 export class Boss {
   constructor(g) {
@@ -136,7 +138,7 @@ export class Boss {
     for (const m of this.furMats) m.emissive.setHex(0xff3010); for (const m of this.claws) m.emissive.setHex(0xff5a0a);
     this.doll?.dispose(); this.doll = null; this.blow = null;
     this.hp = this.hpMax = 1250; this.posture = 0; this.postT = 0; this.phase = 1; this.pos.set(0, 0, 5); this.vel.set(0, 0, 0); this.rig.yaw = Math.PI; this.state = 'stalk'; this.clip = null; this.t = 0; this.wait = 1.6; this.last = ''; this.queue = []; this.strafe = 1; this.strafeT = 0; this.air = null; this.riposted = false; this.speed = 0;
-    this.stains.clear(); this.surge = this.crowT = 0; this.crowed = false; this.wounds.reset(); this.shock = this.arcT = 0; this.wantRoar = false; this.quad = this.gal = 0; this.farT = 0; this.runCool = 4; this.bleed = 0; this.burn = 0; this.push = V(); this.rate = 1; this.rig.S = 1; this.feed = 0; this.dripT = 0; this.poolT = 0; this.rig.resetFeet(); this.rig.blend = 1; this.rig.apply(G0, .001); this.eyeFlash = 0; this.eyeRed = 0; this.gl = [0, 0]; for (const t of this.trails) t.a = [];
+    this.stains.clear(); this.surge = this.crowT = 0; this.crowed = false; this.wounds.reset(); this.shock = this.arcT = 0; this.wantRoar = false; this.quad = this.gal = 0; this.farT = 0; this.runCool = 4; this.bleed = 0; this.burn = 0; this.guard = 0; this.due = false; this.toil = 0; this.air01 = 0; this.airW = 1; this.rig.lung = 0; this.push = V(); this.rate = 1; this.rig.S = 1; this.feed = 0; this.dripT = 0; this.poolT = 0; this.rig.resetFeet(); this.rig.blend = 1; this.rig.apply(G0, .001); this.eyeFlash = 0; this.eyeRed = 0; this.gl = [0, 0]; for (const t of this.trails) t.a = [];
   }
   get alive() { return !DEAD.has(this.state); }
   act(n, fade = .14) {
@@ -159,7 +161,8 @@ export class Boss {
     let s = 0; for (const k in w) s += w[k]; let r = Math.random() * s; for (const k in w) if ((r -= w[k]) < 0) return k; return null;
   }
   update(h) {
-    const g = this.g, R = this.rig, P = g.player; this.strafeT -= h; this.shock -= h; if (this.alive) this.wounds.update();
+    const g = this.g, R = this.rig, P = g.player; this.strafeT -= h; this.shock -= h; this.guard -= h; if (this.alive) this.wounds.update();
+    if (this.due) { this.guard = GUARD; if (!this.air && P.state !== 'held') this.enrage(); } // in the air, or with the knight in his fist, he finishes that first
     if (this.bleed > 0) { this.bleed -= h; if (this.alive && g.mode === 'play') { this.bleedT = (this.bleedT || 0) - h; if (this.bleedT < 0) { this.bleedT = .035; const c = this.rig.chest.getWorldPosition(v1); g.fx.drip(c.x + rnd(-.5, .5) * R.S, c.y - rnd(0, .5) * R.S, c.z + rnd(-.5, .5) * R.S); } this.sear(9 * h); } }
     if (this.burn > 0) { this.burn -= h; if (this.alive && g.mode === 'play') { this.burnT -= h; if (this.burnT < 0) { this.burnT = .5; sfx.burn(); } this.sear(15 * h); } }
     if (this.feed > 0 && this.alive) { // drain: health flows in over .8s while blood streams to its jaws
@@ -183,8 +186,7 @@ export class Boss {
     if (this.state === 'laugh' && this.t > .3 && this.t < 2.2) { const q = Math.sin((this.t - .34) / .165 * Math.PI * 2); p[I.hy] += q * .045; p[I.cp] += q * .07; p[I.np] -= q * .09; p[I.jw] += q * .22; p[I.ry] += q * .09; p[I.ly] += q * .07; p[I.cr] += Math.sin(this.t * 9) * .05; }
     if (this.state === 'enrage') { const u = clamp((this.t - .75) / 1.1); if (this.t > .75 && this.surge > 0) { const q = Math.min(this.surge, this.surgeRate * h); this.surge -= q; this.hp += q; } this.rig.S = 1 + .5 * smooth(u) + Math.sin(u * Math.PI * 5) * .05 * (1 - u); } // swells in heaves
     if (this.state === 'stagger' && this.t > .9) p[I.cp] += Math.sin(this.t * 5) * .05;
-    if (c && c.hits && this.t > Math.max(...c.hits.map(x => x.t[1])) + .2) p[I.cp] += Math.sin(tm * 9) * .025; // panting in recovery
-    R.apply(p, h); this.tail.rotation.z = Math.sin(tm * 2.6) * .35; if (this.clip) this.checkHits();
+    this.breathe(p, h); R.apply(p, h); this.tail.rotation.z = Math.sin(tm * 2.6) * .35; if (this.clip) this.checkHits();
     if (P.state === 'held') { this.palm[1].getWorldPosition(v1); this.tips[1].getWorldPosition(v2); v1.lerp(v2, .5); P.carry(v1.x, v1.y - 1.38, v1.z, Math.atan2(this.pos.x - v1.x, this.pos.z - v1.z)); }
     this.eyeFlash = Math.max(0, this.eyeFlash - h * 1.7);
   }
@@ -197,8 +199,8 @@ export class Boss {
     if (engaged && g.active) {
       this.wait -= h; if (this.strafeT < 0) { this.strafeT = rnd(1, 2.4); if (Math.random() < .5) this.strafe *= -1; }
       f = d > 7 ? 4.6 : d > 3.6 ? 2.2 : d < 2.2 ? -1.2 : 0; s = d < 7 ? this.strafe * 1.3 : 0; if (this.phase === 3) { f *= 1.35; s *= 1.3; }
+      if (!tame && this.phase < 3 && this.hp <= this.hpMax * RAGE_AT) { this.enrage(); return; }
       if (!tame && this.phase === 1 && this.hp < this.hpMax * .5) { this.phase = 2; this.act('howl'); return; }
-      if (!tame && this.phase === 2 && this.hp < this.hpMax * .33) { this.enrage(); return; }
       this.runCool -= h; const away = this.dist(), up = P.free && !['knock', 'stunned'].includes(P.state); this.farT = away > FAR && up ? this.farT + h : Math.max(0, this.farT - h * 2);
       if (this.farT > FAR_T && this.runCool <= 0 && !g.hold && !tame) { this.farT = 0; this.runCool = rnd(6, 9); this.act('stampede'); return; }
       if (this.wantRoar) { this.wantRoar = false; this.act('roar'); return; }
@@ -208,12 +210,26 @@ export class Boss {
     const k = 1 - Math.exp(-5 * h), sy = Math.sin(R.yaw), cy = Math.cos(R.yaw); this.vel.x += (sy * f + cy * s - this.vel.x) * k; this.vel.z += (cy * f - sy * s - this.vel.z) * k;
   }
   // the surge is worked out once, as he starts: hits landed while he swells still count against it
-  enrage() { this.phase = 3; this.queue = []; this.surge = Math.max(0, this.hpMax * RAGE_HP - this.hp); this.surgeRate = this.surge / 1.1; this.act('enrage'); }
+  enrage() { this.due = false; this.phase = 3; this.guard = GUARD; this.cleanse(); this.air = null; this.pos.y = 0; this.vel.set(0, 0, 0); this.push.set(0, 0, 0); if (this.dec) this.dec.dead = true; this.surge = Math.max(0, this.hpMax * RAGE_HP - this.hp); this.surgeRate = this.surge / 1.1; this.act('enrage'); }
+  cleanse() { this.burn = this.bleed = this.shock = this.posture = this.postT = 0; this.wantRoar = false; this.queue = []; } // throws off everything the knight has put on him
+  // All damage goes through here. Reaching RAGE_AT always sets off the enrage, whatever state he is in, and no single blow can skip it. True if it did.
+  lose(d) { this.hp -= d; if (this.phase === 3 || this.tame || this.g.mode !== 'play' || this.hp > this.hpMax * RAGE_AT) return false; this.hp = Math.max(1, this.hp); this.due = true; this.guard = GUARD; this.cleanse(); return true; }
+  // Breathing: slow and shallow when fresh, faster and deeper the harder he works, the worse he is hurt, and once enraged.
+  // The chest fills in every state; his posture only heaves with it between attacks, so wind-ups stay readable.
+  breathe(p, h) {
+    const s = this.state, c = this.clip, idle = s === 'stalk', over = c?.hits && this.t > Math.max(...c.hits.map(x => x.t[1])) + .2, limp = !this.alive && s !== 'finale';
+    const work = idle ? clamp((this.vel.length() - 2.5) / 3) : ['laugh', 'stagger', 'daze'].includes(s) ? .3 : 1; this.toil += (work - this.toil) * (1 - Math.exp(-h / (work > this.toil ? 4 : 6)));
+    const need = clamp(.55 * this.toil + .45 * (1 - this.hp / this.hpMax) + (this.phase === 3 ? .25 : 0)), deep = .5 + .5 * need, was = this.air01; this.air01 = (was + h * (.27 + .6 * need)) % 1; const u = this.air01;
+    let want = deep * (u < .4 ? smooth(u / .4) : 1 - smooth(clamp((u - .44) / .46))); const at = SHOUT[s]; if (at) want = this.t < at ? 1.35 * smooth(this.t / at) : 1.35 * (1 - smooth(clamp((this.t - at) / 1.2))); if (limp) want = 0;
+    this.rig.lung = damp(this.rig.lung, want, at ? 22 : 14, h); this.airW = damp(this.airW, idle || over || ['laugh', 'stagger', 'daze', 'finale'].includes(s) ? 1 : 0, 7, h);
+    const q = (this.rig.lung - deep / 2) * this.airW; p[I.cp] -= q * .22; p[I.hp] += q * .04; p[I.np] += q * .07; p[I.hy] += q * .07; p[I.ry] += q * .14; p[I.ly] += q * .14; if (u > .44) p[I.jw] += Math.sin(clamp((u - .44) / .5) * Math.PI) * (.06 + .2 * need) * this.airW; // out through the mouth
+    if (!limp && !at && u > .46 && u < .78 && Math.random() < h * (14 + 40 * need) * this.airW) { const y = this.rig.yaw + rnd(-.25, .25), Z = this.rig.S, v = rnd(.7, 1.5) * Z; this.mouth.getWorldPosition(v1); this.g.fx.p(v1.x, v1.y, v1.z, Math.sin(y) * v + this.vel.x, rnd(-.25, .15), Math.cos(y) * v + this.vel.z, { l: rnd(.4, .75), s: .1 * Z, s1: rnd(.35, .6) * Z, c: [.86, .8, .72], a: .1 + .12 * need, d: 2.2 }); }
+  }
   loco() {
     const p = this.target, R = this.rig, sp = this.vel.length(), m = R.gaiting ? clamp(sp / 2.4, 0, 1.4) : 0, ph = R.phase * Math.PI * 2, tm = this.g.time, run = clamp((sp - 2.5) / 2.5); p.set(G0); const sw = Math.sin(ph) * m;
     p[I.hy] += Math.cos(ph * 2 + .6) * .06 * m; p[I.hr] += sw * .09; p[I.hw] += sw * .13; p[I.cw] -= sw * .22; p[I.cr] -= sw * .06; p[I.rz] += sw * .42; p[I.lz] -= sw * .42; p[I.ry] += Math.abs(sw) * .12; p[I.ly] += Math.abs(sw) * .12; p[I.hp] += run * .22; p[I.jw] += run * .3;
-    const b = Math.sin(tm * 1.9); p[I.cp] += b * .035; p[I.ry] += b * .03; p[I.ly] += b * .03; p[I.hy] += b * .012; p[I.jw] += b * .05; p[I.nr] = Math.sin(tm * .7) * .1; p[I.nw] = clamp(wrap(this.toP() - R.yaw), -.7, .7);
-    if (this.wounds.stage > 3) { const l = Math.max(0, Math.sin(ph)) * m; p[I.hy] -= .08 + l * .1; p[I.hr] += .07 + l * .13; p[I.cr] -= .1; p[I.cp] += b * .05; } // limps on the bad leg, breathing hard
+    p[I.nr] = Math.sin(tm * .7) * .1; p[I.nw] = clamp(wrap(this.toP() - R.yaw), -.7, .7);
+    if (this.wounds.stage > 3) { const l = Math.max(0, Math.sin(ph)) * m; p[I.hy] -= .08 + l * .1; p[I.hr] += .07 + l * .13; p[I.cr] -= .1; } // limps on the bad leg
     if (this.phase >= 2) { p[I.jw] += .25; p[I.hp] += .06; }
   }
   updateClip(h) {
@@ -280,15 +296,15 @@ export class Boss {
   aimThrow() { this.throwYaw = null; if (Math.random() < .75) return; let best = .45; const y = this.rig.yaw; for (const q of PILLARS) { const d = wrap(Math.atan2(q.x - this.pos.x, q.z - this.pos.z) - y); if (Math.abs(d) < best) { best = Math.abs(d); this.throwYaw = y + d; } } }
   release() { const P = this.g.player; if (P.state !== 'held') return; const y = this.throwYaw ?? this.rig.yaw; P.hurl(Math.sin(y) * 16, 3.6, Math.cos(y) * 16); sfx.heavySwing(); this.g.slow(.45, .16); sfx.bark(); this.g.shake(.7); }
   // fire: 15 at once, then 15 a second while he burns. Shock boosts it like any other damage, and it can finish him.
-  ignite() { const fresh = this.burn <= 0; this.burn = BURNS; if (!fresh || !this.alive) return; this.burnT = .5; sfx.burn(); if (!this.clip) sfx.growl(.4); this.rig.flinch(1.5, rnd(-3, 3), 0); this.sear(15); }
-  wound() { if (this.bleed <= 0) this.g.note('Skarn is bleeding'); this.bleed = 5; } // cyclone: 9 a second for 5s, topped up by each hit
-  sear(d) { if (this.shock > 0) d *= SHOCK; this.hp -= d; this.g.dealt(d); if (this.hp <= 0) this.kill(); }
-  kill() { const g = this.g; this.hp = 0; this.air = null; this.poolT = 1.8; g.fx.clear(); this.queue = []; if (this.dec) this.dec.dead = true;
+  ignite() { if (this.guard > 0) return; const fresh = this.burn <= 0; this.burn = BURNS; if (!fresh || !this.alive) return; this.burnT = .5; sfx.burn(); if (!this.clip) sfx.growl(.4); this.rig.flinch(1.5, rnd(-3, 3), 0); this.sear(15); }
+  wound() { if (this.guard > 0) return; if (this.bleed <= 0) this.g.note('Skarn is bleeding'); this.bleed = 5; } // cyclone: 9 a second for 5s, topped up by each hit
+  sear(d) { if (this.guard > 0) return; if (this.shock > 0) d *= SHOCK; this.lose(d); this.g.dealt(d); if (this.hp <= 0) this.kill(); }
+  kill() { const g = this.g; this.hp = 0; this.rig.lung = g.mode === 'play' ? this.rig.lung : 0; this.air = null; this.poolT = 1.8; g.fx.clear(); this.queue = []; if (this.dec) this.dec.dead = true;
     if (g.mode === 'play') { this.poolT = 0; this.pos.y = 0; this.push.set(0, 0, 0); this.vel.set(0, 0, 0); this.act('finale', .1); sfx.yelp(); sfx.die(); g.pack.scatter(); g.slow(.3, .9); g.onWin(); return; } // cutscene takes it from here
     this.act('die', .1); const y = this.rig.yaw, blow = this.blow || V(Math.sin(y), 0, Math.cos(y)).multiplyScalar(1.6), Z = this.rig.S;
     this.doll = new Ragdoll(this.rig, { vel: V(this.vel.x + this.push.x, 0, this.vel.z + this.push.z).clampLength(0, 5), blow, scene: g.scene, R: { belly: .3, neck: .22, head: .16, headY: .22, face: [.05, .48, .09], shoulder: .24, elbow: .13, wrist: .1, hip: .24, knee: .15, ankle: .1, toe: .07 },
       onThud: p => { sfx.slam(); g.shake(.9 * Z); g.fx.dust(p.x, p.z, 34, 4.5, .9, .5); g.fx.rocks(p.x, p.z, 12, 4); g.fx.blood(p.clone(), V(0, .5, 0), 90); } }); g.fx.clear(); sfx.die(); g.pack.scatter(); g.slow(.25, 1.1); /* the knight fell first: no victory */ }
-  addPosture(n) { if (['stagger', 'howl', 'die', 'throw', 'enrage'].includes(this.state)) return; this.posture += n; this.postT = 2.5; if (this.posture >= 100 && !this.air) { this.posture = 100; this.pos.y = 0; this.riposted = false; this.queue = []; this.act('stagger', .08); if (this.dec) this.dec.dead = true; sfx.yelp(); this.g.stop(.16); this.g.slow(.35, .45); this.g.note('Staggered! Light attack up close'); } }
+  addPosture(n) { if (this.guard > 0 || ['stagger', 'howl', 'die', 'throw', 'enrage'].includes(this.state)) return; this.posture += n; this.postT = 2.5; if (this.posture >= 100 && !this.air) { this.posture = 100; this.pos.y = 0; this.riposted = false; this.queue = []; this.act('stagger', .08); if (this.dec) this.dec.dead = true; sfx.yelp(); this.g.stop(.16); this.g.slow(.35, .45); this.g.note('Staggered! Light attack up close'); } }
   checkHits() {
     const c = this.clip, P = this.g.player; if (!c.hits) return;
     c.hits.forEach((H, i) => {
@@ -298,14 +314,16 @@ export class Boss {
         if (s === 2) { this.skull.getWorldPosition(v1); this.mouth.getWorldPosition(v2); } else { this.palm[s].getWorldPosition(v1); this.tips[s].getWorldPosition(v2); this.trails[s].push(v1, v2); }
         if (!on || this.hit.has(i)) continue;
         const low = P.state === 'roll' ? .5 : 1.25; pa.set(P.pos.x, P.pos.y + .3, P.pos.z); pb.set(P.pos.x, P.pos.y + low, P.pos.z);
-        if (segDist(v1, v2, pa, pb, pt) < .36 + (s === 2 ? .42 : .3) * this.rig.S) { const r = P.take({ x: this.pos.x, z: this.pos.z, dmg: H.dmg, kind: H.kind, un: H.un, grab: H.grab }); if (r === 'miss') continue; this.hit.add(i); if (r === 'hit' && H.heal) { this.feed = this.hpMax * H.heal; sfx.drink(); this.g.note('Skarn feeds on you'); } if (r === 'grab') { this.throwYaw = null; this.act('throw', .1); return; } if (r === 'parry') { this.rig.flinch(-5, 0, rnd(-3, 3)); this.addPosture((H.post || 12) * 1.35); } }
+        if (segDist(v1, v2, pa, pb, pt) < .36 + (s === 2 ? .42 : .3) * this.rig.S) { const r = P.take({ x: this.pos.x, z: this.pos.z, dmg: H.dmg, kind: H.kind, un: H.un, grab: H.grab }); if (r === 'miss') continue; this.hit.add(i); if (r === 'hit' && H.heal) { this.feed = this.hpMax * H.heal; this.gore(); sfx.drink(); this.g.note('Skarn feeds on you'); } if (r === 'grab') { this.throwYaw = null; this.act('throw', .1); return; } if (r === 'parry') { this.rig.flinch(-5, 0, rnd(-3, 3)); this.addPosture((H.post || 12) * 1.35); } }
       }
     });
   }
+  // the jaws close on him: a burst of blood over the knight, the ground and Skarn's own face
+  gore() { const g = this.g, P = g.player, at = this.mouth.getWorldPosition(V()).lerp(P.rig.chest.getWorldPosition(V()), .6); g.fx.burst(at, this.phase === 3 ? 1.2 : 1); P.stains.splash(at, 1.5, .85); this.stains.splash(this.mouth.getWorldPosition(V()), 1.1 * this.rig.S, .8); for (let i = 0; i < 3; i++) g.fx.gush(P.rig.chest, at, 1.4); sfx.burst(); g.shake(1); }
   damage(d, post, at, dir, c, P, part, o = {}) {
-    const g = this.g; if (!this.alive) return; if (this.state === 'stagger' && !c.crit) d *= 1.25;
+    const g = this.g; if (!this.alive) return; if (this.guard > 0) { sfx.clink(); g.fx.sparks(at, 16, [1, .5, .3], 6); return; } /* glances off */ if (this.state === 'stagger' && !c.crit) d *= 1.25;
     const crit = !c.crit && Math.random() < CRIT; if (crit) d *= 2; if (this.shock > 0) d *= SHOCK; if (o.charged) this.shock = 5;
-    this.hp -= d; g.dealt(d, crit); if (crit) { sfx.crit(); g.fx.sparks(at, 44, [1, .86, .4], 10); g.note('Critical hit'); g.stop(.15); g.fx.blood(at, dir, 70); }
+    const raged = this.lose(d); g.dealt(d, crit); if (crit) { sfx.crit(); g.fx.sparks(at, 44, [1, .86, .4], 10); g.note('Critical hit'); g.stop(.15); g.fx.blood(at, dir, 70); }
     if (o.cap) { const s = P.state, y0 = P.rig.yaw, big = c.big || crit, stab = s === 'dash' || s === 'riposte', up = ['light3', 'heavy', 'airHeavy'].includes(s); // the cut follows the swing
       this.wounds.cut(o.cap, at, up ? V(rnd(-.3, .3), 1, rnd(-.3, .3)) : V(Math.cos(y0), s === 'light2' ? .2 : -.4 + rnd(-.15, .15), -Math.sin(y0)), stab ? .24 : big ? rnd(.6, .78) : rnd(.4, .56), stab ? .17 : big ? .19 : .13, stab); }
     g.fx.blood(at, V(dir.x * .6 - Math.sin(P.rig.yaw) * .7, .35, dir.z * .6 - Math.cos(P.rig.yaw) * .7), c.crit ? 90 : 35); g.fx.blood(at, dir, c.crit ? 170 : c.big ? 110 : 70); // back towards the knight, and along the cut
@@ -313,6 +331,7 @@ export class Boss {
     const y = this.rig.yaw, side = dir.x * Math.cos(y) - dir.z * Math.sin(y), fr = dir.x * Math.sin(y) + dir.z * Math.cos(y), k = c.big ? 1.6 : 1; this.rig.flinch(fr * 2.6 * k, side * 4.2 * k, -side * 2.2 * k);
     if (!this.clip) { this.vel.addScaledVector(dir, c.big ? 1.6 : .7); this.vel.y = 0; }
     if (this.hp <= 0) { this.blow = V(dir.x, 0, dir.z).normalize().multiplyScalar(c.crit || c.big || crit ? 5.5 : 3.4); this.kill(); return; }
+    if (raged) return; // no stagger, daze or roar on top: the enrage comes next
     this.addPosture(post);
     if (crit && this.state !== 'roar') { this.wantRoar = true; // breaks off what it was doing, unless it cannot
       if (!o.blunt && !this.air && !this.tame && !['stagger', 'throw', 'howl', 'enrage', 'stalk'].includes(this.state) && P.state !== 'held') { this.wantRoar = false; this.queue = []; if (this.dec) this.dec.dead = true; this.act('roar', .1); } }

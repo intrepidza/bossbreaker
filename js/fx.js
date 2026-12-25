@@ -32,7 +32,7 @@ export class FX {
     this.D = Array.from({ length: 90 }, () => ({ l: 0, p: V(), v: V(), r: new T.Euler(), w: V(), s: 0 })); this.di = 0; this.dm = new T.InstancedMesh(new T.DodecahedronGeometry(1, 0), new T.MeshStandardMaterial({ color: 0x7d7468, flatShading: true }), 90); this.dm.castShadow = true; this.dm.frustumCulled = false; scene.add(this.dm);
     this.rings = []; this.decals = []; this.o = new T.Object3D(); this.flashes = [];
     this.light = new T.PointLight(0xffa040, 0, 9); scene.add(this.light);
-    this.splats = new Splats(scene); this.scraps = []; this.gushes = []; this.bolts = []; this.boltLight = new T.PointLight(0x4a9cff, 0, 16); scene.add(this.boltLight);
+    this.splats = new Splats(scene); this.scraps = []; this.gushes = []; this.late = []; this.bolts = []; this.boltLight = new T.PointLight(0x4a9cff, 0, 16); scene.add(this.boltLight);
   }
   p(x, y, z, vx, vy, vz, o) { const q = this.P[this.i = (this.i + 1) % this.N]; Object.assign(q, { x, y, z, vx, vy, vz, l: o.l, L: o.l, s: o.s, s1: o.s1 ?? o.s, c: o.c, a: o.a ?? 1, g: o.g ?? 0, d: o.d ?? 0, b: o.b, bl: o.bl }); }
   sparks(at, n = 26, c = [1, .75, .35], sp = 7) { for (let i = 0; i < n; i++) { const a = rnd(6.28), e = rnd(-.4, 1), v = rnd(.25, 1) * sp; this.p(at.x, at.y, at.z, Math.cos(a) * v, e * v, Math.sin(a) * v, { l: rnd(.15, .5), s: rnd(.025, .06), s1: .01, c, g: 14, d: 1.5, b: 1 }); } this.p(at.x, at.y, at.z, 0, 0, 0, { l: .09, s: .9, s1: .3, c: [1, .93, .8], a: .85 }); this.light.color.setRGB(...c); this.light.position.copy(at); this.light.intensity = 26; }
@@ -44,6 +44,14 @@ export class FX {
     for (let i = 0; i < 5 + n / 14; i++) this.p(at.x, at.y, at.z, dir.x * 1.6 + rnd(-.9, .9), rnd(-.1, .7), dir.z * 1.6 + rnd(-.9, .9), { l: rnd(.3, .55), s: .3, s1: rnd(.7, 1.1), c: [.3, .025, .02], a: .5, d: 3 });
     const yaw = Math.atan2(dir.x, dir.z), k = clamp(n / 90, .5, 1.6);
     this.splats.add(at.x + dir.x * .5, at.z + dir.z * .5, rnd(1, 1.5) * k, { t: .25 }); this.splats.add(at.x + dir.x * 1.5 * k, at.z + dir.z * 1.5 * k, rnd(.6, .9) * k, { yaw, stretch: rnd(2, 3), t: .2 });
+  }
+  // the bite: blood bursts out every way at once, with a red cloud, long streaks and a ring of splashes on the ground
+  burst(at, k = 1) {
+    const dark = () => [rnd(.24, .42), .012, .012];
+    for (let i = 0; i < 380 * k; i++) { const a = rnd(6.28), v = rnd(1.5, 9) * k; this.p(at.x, at.y + rnd(-.2, .2), at.z, Math.cos(a) * v, rnd(-1.5, 7.5) * k, Math.sin(a) * v, { l: rnd(.8, 1.6), s: rnd(.05, .17) * k, s1: .05, c: dark(), g: 13, d: .7, bl: 1 }); }
+    for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28 + rnd(-.25, .25), v = rnd(5, 9) * k, up = rnd(2, 6.5); for (let j = 0; j < 14; j++) { const q = 1 - j * .045; this.p(at.x, at.y, at.z, Math.cos(a) * v * q, up * q, Math.sin(a) * v * q, { l: 1.6, s: .15 * q * k, s1: .06, c: dark(), g: 13, d: .4, bl: 1 }); } } // ropes
+    for (let i = 0; i < 34; i++) { const a = rnd(6.28), v = rnd(.6, 4.5) * k; this.p(at.x, at.y, at.z, Math.cos(a) * v, rnd(-.6, 2.8), Math.sin(a) * v, { l: rnd(.35, .8), s: .35, s1: rnd(1, 1.9) * k, c: [.36, .02, .018], a: .55, d: 3 }); }
+    this.late.push([.4, at.x, at.z, 2.6 * k, { pool: true, t: .6 }]); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28 + rnd(-.2, .2), r = rnd(.9, 2.8) * k; this.late.push([.2 + r * .13, at.x + Math.sin(a) * r, at.z + Math.cos(a) * r, rnd(.6, 1.2) * k, { yaw: a, stretch: rnd(1.4, 2.8), t: .16 }]); /* they appear as the blood comes down */ }
   }
   gush(obj, at, t = .7) { this.gushes.push({ obj, p: obj.worldToLocal(at.clone()), t, d: V(rnd(-1, 1), 0, rnd(-1, 1)) }); } // wound keeps pumping
   drip(x, y, z) { this.p(x, y, z, rnd(-.3, .3), 0, rnd(-.3, .3), { l: 1.2, s: .08, c: [.28, .012, .012], g: 13, bl: 1 }); }
@@ -86,7 +94,7 @@ export class FX {
     for (const r of this.rings) { r.r += r.v * h; if (r.hit && !r.done) r.hit(r); }
   }
   update(h) {
-    this.light.intensity *= Math.exp(-16 * h); this.splats.update(h);
+    this.light.intensity *= Math.exp(-16 * h); this.late = this.late.filter(q => (q[0] -= h) > 0 || (this.splats.add(...q.slice(1)), false)); this.splats.update(h);
     for (const s of this.scraps) if (!s.rest) { s.v.y -= 18 * h; s.g.position.addScaledVector(s.v, h); s.g.rotation.x += s.w.x * h; s.g.rotation.y += s.w.y * h; s.g.rotation.z += s.w.z * h; if (s.g.position.y < s.y) { s.g.position.y = s.y; if (Math.abs(s.v.y) > 1.2) sfx.clink(); else if (s.v.length() < 1) s.rest = true; s.v.y *= -.38; s.v.x *= .6; s.v.z *= .6; s.w.multiplyScalar(.5); } }
     this.gushes = this.gushes.filter(q => { q.t -= h; const p = q.p.clone().applyMatrix4(q.obj.matrixWorld), v = 1.6 + Math.sin(q.t * 26) * 1.1; if (h > .004) for (let i = 0; i < 2; i++) this.p(p.x, p.y, p.z, q.d.x * v + rnd(-.5, .5), rnd(.4, 2), q.d.z * v + rnd(-.5, .5), { l: 1.2, s: rnd(.05, .12), c: [.28, .012, .012], g: 13, d: .5, bl: 1 }); return q.t > 0; });
     this.rings = this.rings.filter(r => { const f = clamp((r.R - r.r) / (r.R * .35)); r.m.scale.set(r.r, r.h * (.5 + f * .5), r.r); r.m.material.uniforms.f.value = f; if (h > 0) for (let i = 0; i < 5; i++) { const a = r.arc ? Math.PI / 2 - r.arc[0] + rnd(-r.arc[1], r.arc[1]) : rnd(6.28); this.p(r.x + Math.cos(a) * r.r, .1, r.z + Math.sin(a) * r.r, Math.cos(a) * r.v * .3, rnd(.5, 2), Math.sin(a) * r.v * .3, { l: rnd(.3, .7), s: .25, s1: .8, c: [.52, .46, .38], a: .4 * f, d: 3 }); } if (r.r >= r.R) { this.scene.remove(r.m); r.m.geometry.dispose(); return false; } return true; });
@@ -103,5 +111,5 @@ export class FX {
     for (const m of meshes) { const q = new T.Mesh(m.geometry.clone(), m.material); q.applyMatrix4(m.matrixWorld); q.position.sub(c); q.castShadow = true; g.add(q); m.visible = false; }
     this.scraps.push({ g, v: V((dir.x * 3 + rnd(-1.5, 1.5)) * pow, up, (dir.z * 3 + rnd(-1.5, 1.5)) * pow), y: rest, w: V(rnd(-11, 11), rnd(-11, 11), rnd(-11, 11)), rest: false });
   }
-  wash() { for (const s of this.scraps) { this.scene.remove(s.g); s.g.children.forEach(m => m.geometry.dispose()); } this.scraps = []; this.splats.clear(); for (const b of this.bolts) b.t = b.T; this.boltLight.intensity = 0; this.gushes = []; for (const q of this.P) q.l = 0; }
+  wash() { for (const s of this.scraps) { this.scene.remove(s.g); s.g.children.forEach(m => m.geometry.dispose()); } this.scraps = []; this.splats.clear(); for (const b of this.bolts) b.t = b.T; this.boltLight.intensity = 0; this.gushes = []; this.late = []; for (const q of this.P) q.l = 0; }
 }

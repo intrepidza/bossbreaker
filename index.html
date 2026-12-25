@@ -31,6 +31,8 @@ label{display:grid;grid-template-columns:130px 1fr;align-items:center;min-height
 #note{position:absolute;left:0;right:0;top:19%;text-align:center;font-size:24px;font-weight:600;text-shadow:0 1px 8px #000;opacity:0}
 #prac{position:absolute;right:clamp(14px,3vw,40px);top:clamp(14px,3vh,34px);background:rgba(23,18,15,.72);padding:10px 16px;font-size:15px;line-height:1.35}#prac b{display:inline-block;width:18px}
 #title #corner{position:absolute;right:clamp(16px,3vw,40px);top:clamp(16px,3vh,34px);display:flex;gap:8px;max-width:none}#title #music{position:absolute;left:clamp(16px,3vw,40px);top:clamp(16px,3vh,34px)}#music,#corner button{margin:0;background:rgba(23,18,15,.72)}#fsmsg{position:fixed;left:50%;bottom:24px;translate:-50%;background:rgba(23,18,15,.92);padding:10px 18px}#load,#err{position:fixed;inset:0;display:grid;place-content:center;background:var(--pit);font-size:22px;text-align:center;padding:20px}
+/* first view: only the name, the centrepiece and "Click to start" */
+#title>*,#start>*{transition:opacity .6s}#title.idle{cursor:pointer;overflow:hidden}#title.idle>:not(h1,#art,#start),#title.idle #start>:not(#begin){visibility:hidden;opacity:0}#start{position:relative}#start #begin{position:absolute;inset:0;margin:auto;width:max-content;height:max-content;background:none;font-size:26px;text-shadow:0 1px 8px #000;animation:beckon 2.4s ease-in-out infinite alternate}#title:not(.idle) #begin{display:none}@keyframes beckon{from{opacity:.5}}@media(prefers-reduced-motion:reduce){#start #begin{animation:none}}
 .touch{display:none}@media(hover:none) and (pointer:coarse){.touch{display:block}}
 @media(max-width:1060px){#title{display:flex;flex-direction:column;align-items:center;padding-top:72px}#title>*{flex:none}#title h1{font-size:clamp(44px,12vw,80px)}#art{height:min(50vh,88vw)}#title dl{order:3;width:min(520px,100%);margin:16px 0 0;background:#000}#title dl+#art+dl{margin-top:8px}#title dl+#art+dl .hd{display:none}#start{order:1}#title p{order:2}}@media(max-width:700px){#fk{bottom:88px}}
 </style>
@@ -45,7 +47,7 @@ label{display:grid;grid-template-columns:130px 1fr;align-items:center;min-height
   <div id="lock"></div><div id="note"></div>
   <div id="prac" hidden>Practice: you cannot die<br><b>E</b>Skarn's attacks: <span id="armed">off</span><br><b>1</b>Rapid claws<br><b>2</b>Ground slam<br><b>3</b>Hooks and overhead<br><b>4</b>Devouring bite<br><b>5</b>Pounce<br><b>6</b>Turning backhand<br><b>7</b>Double slam<br><b>8</b>Howl<br><b>9</b>Grab and throw<br><b>0</b>Enrage<br><b>-</b>Stunning roar<br><b>=</b>Triple slam<br><b>[</b>Call the pack<br><b>]</b>All-fours charge<br><b>H</b>Show hitboxes</div>
 </div>
-<section id="title" class="screen">
+<section id="title" class="screen idle">
   <button id="music" class="b">Music: on</button><div id="corner"><button id="times" class="b">Fastest times</button><button id="fs" class="b fs">Fullscreen</button></div>
   <h1>Boss Breaker</h1>
   <dl><dt class="hd">Action</dt><dd class="hd">Keyboard, mouse</dd><dd class="hd">Gamepad</dd>
@@ -53,7 +55,7 @@ label{display:grid;grid-template-columns:130px 1fr;align-items:center;min-height
   <div id="art" role="img" aria-label="A bloodied skull in front of the knight's shield, sword and axe"></div>
   <dl><dt class="hd">Action</dt><dd class="hd">Keyboard, mouse</dd><dd class="hd">Gamepad</dd>
   <dt>Jump</dt><dd>Space, then attack in the air</dd><dd>A</dd><dt>Sprint</dt><dd>Shift</dd><dd>Hold B</dd><dt>Swap weapon</dt><dd>X: giant axe, no blocking</dd><dd>Y</dd><dt>Heal</dt><dd>R</dd><dd>X</dd><dt>Lock on</dt><dd>Q or middle click</dd><dd>R3</dd><dt>Pause</dt><dd>Esc or P (F: fullscreen)</dd><dd>Start</dd></dl>
-  <div id="start"><button id="go">Enter the ring</button><button id="goprac" class="b">Practice moves</button></div>
+  <div id="start"><button id="begin">Click to start</button><button id="go">Enter the ring</button><button id="goprac" class="b">Practice moves</button></div>
   <p class="touch">This game needs a keyboard and mouse, or a gamepad.</p>
   <p>Orange claws: block, deflect or roll. Red flash and glowing red fur: roll, the shield won't hold, and a bite that lands heals Skarn. Jump shockwaves: a roll or shield won't help. Stay off the spikes, and leave a vent when it glows.</p>
 </section>
