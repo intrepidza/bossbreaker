@@ -67,7 +67,7 @@ export const CLIPS = {
   skid: { cancel: .38, keys: [[0, { _: 1, hy: -.2, hw: -.5, hp: .5, cp: .2, lx: .03, ly: 1.24, lz: .62, sx: .02, sz: 1, rx: -.5, ry: .95, rz: -.4 }], [.16, { hy: -.3, hz: -.12, hp: -.1, cp: .1, lx: .15, ly: 1.15, lz: .5 }], [.55, { _: 1 }]] },
   swap: { cancel: .5, keys: [[0, { _: 1 }], [.2, { hy: -.06, hw: .1, cw: .25, cp: .1, rx: -.2, ry: 1.62, rz: -.24, bx: .1, by: .9, bz: -.3, lx: .3, ly: 1.0, lz: -.12, sx: 1, sz: 0 }], [.3, {}], [.55, { _: 1 }]] },
   // t waits at .3 while the turns are counted in updateClip
-  cyclone: { hit: [.28, .34], cancel: .58, dmg: 12, post: 5, sta: 48, big: 1, stop: .035, keys: [[0, { _: 1 }], [.18, { hy: -.2, hw: -.5, cw: -.55, hp: .12, cp: .05, rx: -.42, ry: 1.2, rz: .12, bx: -.9, by: .12, bz: -.4 }], [.28, { hy: -.16, hw: .1, cw: .15, hp: .1, cp: .02, rx: -.1, ry: 1.16, rz: .56, bx: -.12, by: .02, bz: 1, fw: 1, flx: .2, fly: .02, flz: .1, frx: -.2, fry: .05, frz: -.12 }], [.34, {}], [.42, { fw: 0 }], [.46, { hy: -.24, hw: .3, cw: .4, hp: .3, cp: .2, rx: .2, ry: .9, rz: .5, bx: .6, by: -.35, bz: .7 }], [.56, {}], [.82, { _: 1 }]] },
+  cyclone: { hit: [.28, .34], cancel: .58, dmg: 12, post: 5, sta: 24, big: 1, stop: .035, keys: [[0, { _: 1 }], [.18, { hy: -.2, hw: -.5, cw: -.55, hp: .12, cp: .05, rx: -.42, ry: 1.2, rz: .12, bx: -.9, by: .12, bz: -.4 }], [.28, { hy: -.16, hw: .1, cw: .15, hp: .1, cp: .02, rx: -.1, ry: 1.16, rz: .56, bx: -.12, by: .02, bz: 1, fw: 1, flx: .2, fly: .02, flz: .1, frx: -.2, fry: .05, frz: -.12 }], [.34, {}], [.42, { fw: 0 }], [.46, { hy: -.24, hw: .3, cw: .4, hp: .3, cp: .2, rx: .2, ry: .9, rz: .5, bx: .6, by: -.35, bz: .7 }], [.56, {}], [.82, { _: 1 }]] },
   roll: { move: [[0, .5, 4.1]], cancel: .5, sta: 19, keys: [[0, { _: 1, hy: -.15, hp: .3, tp: 0 }],
     [.1, { hw: 0, cw: 0, hp: .4, cp: .7, np: 1.1, tp: .75, ty: -.32, fw: 1, flx: .12, fly: .3, flz: -.15, frx: -.12, fry: .32, frz: -.12, rx: -.32, ry: 1.0, rz: .4, bx: -.7, by: .1, bz: .5, lx: .24, ly: 1.1, lz: .42, sz: 1 }],
     [.24, { hp: .45, cp: .95, tp: 3.1, ty: -.5, fly: .5, flz: .3, fry: .5, frz: .3 }], [.38, { cp: .8, tp: 5.3, ty: -.42 }],
@@ -88,7 +88,7 @@ for (const k in CLIPS) CLIPS[k] = makeClip(P0, CLIPS[k]);
 const HOLDABLE = new Set(['light1', 'light2', 'light3', 'airLight']), HOLD = .2; // button still down this long after the swing starts = heavy
 const ROLL_MIN = 25; // of 100
 // Two-handed axe: double damage, no blocking, swings a little slower. Its held heavy is the cyclone.
-const AXE_DMG = 2, AXE_RATE = .87, SPIN = 25, TURNS = 4, MAX_TURNS = 10, SPIN_COST = 14; // radians a second; free turns, most turns, stamina for each extra one
+const AXE_DMG = 2, AXE_RATE = .87, SPIN = 25, TURNS = 4, MAX_TURNS = 10, TURN_COST = 24, SPIN_COST = 28; // radians a second; turns he commits to, most turns, stamina for each of the first ones and for each extra one
 const AXE0 = pose({ hy: -.07, hw: -.2, hp: .08, cp: .08, rx: -.22, ry: 1.06, rz: .43, bx: -.5, by: .8, bz: .02 }, P0), AXERUN = pose({ hy: -.012, hw: 0, hp: .22, cp: .1, cw: 0, rx: -.27, ry: 1.14, rz: .5, bx: -.7, by: .6, bz: -.2 }, P0);
 const ONE_HAND = new Set(['drink', 'swap', 'roll', 'knock', 'held', 'thrown', 'impaled', 'stunned']), BUSY = new Set(['drink', 'swap']);
 export const LUNGE = .75; // seconds of left click held on the run before the sliding lunge
@@ -283,7 +283,7 @@ export class Player {
     const at = V(this.pos.x, this.pos.y + 1.15, this.pos.z); g.fx.blood(at, out, 170); g.fx.blood(at, V(0, .5, 0), 60); g.fx.gush(this.rig.chest, at, 1.8); g.fx.splats.add(this.pos.x, this.pos.z, 1.8, { pool: true, t: 2 }); this.stains.splash(at, 1.3, .8); pillar.bleed(); this.dent(this.rig.chest.getWorldPosition(V()).addScaledVector(out, -.25), out.clone().setY(0), .75);
     sfx.flesh(true); sfx.splat(true); sfx.hurt(); g.stop(.18); g.shake(1.1); g.hurtFlash(); g.note('Impaled'); if (!this.hurtHp(dmg)) this.act('impaled', .03);
   }
-  // One step of the cyclone. Two turns for free, more while the button is held and stamina lasts. True once he should stop.
+  // One step of the cyclone. Four turns if he has the stamina, more while the button is held and it lasts. True once he should stop.
   // Sprint lunge: a burst that carries up to about 6m, pulling up just short of whatever it is aimed at
   slide(h) {
     const g = this.g, R = this.rig, t = this.t, B = g.boss, sx = Math.sin(R.yaw), sz = Math.cos(R.yaw), dx = B.pos.x - this.pos.x, dz = B.pos.z - this.pos.z, d = Math.hypot(dx, dz), u = clamp((t - .06) / .52);
@@ -293,7 +293,7 @@ export class Player {
   spinOver(h) {
     const g = this.g, R = this.rig, In = g.input, B = g.boss, turn0 = Math.floor(this.spun / (Math.PI * 2)); if (!this.spun) sfx.gale(); this.spun += SPIN * h; R.yaw = wrap(R.yaw + SPIN * h); const n = this.spun / (Math.PI * 2);
     if (Math.floor(n) !== turn0) { this.hitDone = false; this.cutPups = new Set(); sfx.axe(); g.fx.dust(this.pos.x, this.pos.z, 7, 5.5, .5, .32); if (Math.random() < .5) g.fx.rocks(this.pos.x, this.pos.z, 3, 4); } // one cut per turn
-    if (Math.floor(n) > this.turnsDone) { this.turnsDone = Math.floor(n); if (this.turnsDone >= TURNS) { if (!In.held.heavy || this.turnsDone >= MAX_TURNS || this.st < SPIN_COST) return true; this.st -= SPIN_COST; } } this.stDelay = .55;
+    if (Math.floor(n) > this.turnsDone) { this.turnsDone = Math.floor(n); if (this.turnsDone < TURNS) { if (this.st < 1) return true; this.st = Math.max(0, this.st - TURN_COST); } /* paid for turn by turn: out of breath, he stops */ else { if (!In.held.heavy || this.turnsDone >= MAX_TURNS || this.st < SPIN_COST) return true; this.st -= SPIN_COST; } } this.stDelay = .55;
     const mv = In.world, near = B.alive && B.pos.distanceTo(this.pos) < 1 + .8 * B.rig.S, to = Math.atan2(B.pos.x - this.pos.x, B.pos.z - this.pos.z), sp = mv.lengthSq() > .05 ? 5 : near || !B.alive ? 0 : 3.2, y = mv.lengthSq() > .05 ? Math.atan2(mv.x, mv.z) : to, k = 1 - Math.exp(-9 * h); this.vel.x += (Math.sin(y) * sp - this.vel.x) * k; this.vel.z += (Math.cos(y) * sp - this.vel.z) * k; return false;
   }
   updateClip(h) {
