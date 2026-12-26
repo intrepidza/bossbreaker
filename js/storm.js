@@ -6,7 +6,7 @@ import { sfx } from './audio.js';
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches ? .25 : 1; // softer flashes when asked for
 export class Storm {
   constructor(g, { sky, hemi, sun, rim }) { this.g = g; this.u = sky; this.hemi = hemi; this.sun = sun; this.rim = rim; this.base = [hemi.intensity, sun.intensity, rim.intensity]; this.day = [g.scene.fog.color.clone(), sun.color.clone()]; this.night = [new T.Color(0x625c58), new T.Color(0xd9d3e6)]; this.level = 0; this.glow = 0; this.want = 0; this.pulse = []; this.next = 2.5; this.nextBolt = 6; this.rumble = []; }
-  reset() { this.level = 0; this.pulse = []; this.rumble = []; this.glow = 0; if (this.g.place === 'crypt') return; this.light(); this.g.rain?.reset(); }
+  reset() { this.level = 0; this.pulse = []; this.rumble = []; this.glow = 0; if (this.g.inside) return; this.light(); this.g.rain?.reset(); }
   light() { // darker and colder, with more edge light so silhouettes and wind-ups stay clear
     const k = smooth(this.level), [h, s, r] = this.base; this.u.dark.value = this.level; this.u.flash.value = this.glow * CALM; this.hemi.intensity = lerp(h, h * .6, k) + this.glow * 1.05 * CALM; this.sun.intensity = lerp(s, s * .42, k); this.rim.intensity = lerp(r, r * 1.9, k) + this.glow * 2.2 * CALM; this.g.scene.fog.color.lerpColors(this.day[0], this.night[0], k); this.sun.color.lerpColors(this.day[1], this.night[1], k);
   }
@@ -18,7 +18,7 @@ export class Storm {
     for (let i = 0; i < n; i++) { const y = yaw + (i ? rnd(.1, .3) * (i % 2 ? 1 : -1) : 0), r = near ? rnd(38, 48) : rnd(70, 95), k = r / 100, x = Math.sin(y) * r, z = Math.cos(y) * r, top = V(x + rnd(-14, 14) * k, near ? rnd(30, 36) : rnd(42, 54), z + rnd(-14, 14) * k), foot = V(x, -1, z); this.g.fx.bolt(() => top, () => foot, { t: i ? .4 : .62, w: (near ? 1.25 : 1.9) * (i ? .5 : 1), amp: near ? 2 : 3, n: 40, forks: true, hold: .2, cols }); }
   }
   update(dt) {
-    if (this.g.place === 'crypt') return; // no weather underground
+    if (this.g.inside) return; // no weather indoors
     const B = this.g.boss, on = B.phase === 3 && B.alive && this.g.mode !== 'title' || !!this.g.cut && !this.g.cut.over; this.u.time.value += dt; if (!on && this.level <= 0) return;
     if (on && this.level === 0) { this.next = 9; this.nextBolt = 9; sfx.thunderFar(1); this.was = 0; } // breaks with his roar
     this.level = clamp(this.level + dt * (on ? (this.g.cut ? .9 : 1 / 1.5) : -1 / 7)); this.next -= dt; this.nextBolt -= dt; if (!on || this.g.cut) this.next = this.nextBolt = 9; const v = this.g.camYaw?.() ?? 0;

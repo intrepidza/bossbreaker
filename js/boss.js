@@ -311,6 +311,7 @@ export class Boss {
     this.act('die', .1); const y = this.rig.yaw, blow = this.blow || V(Math.sin(y), 0, Math.cos(y)).multiplyScalar(1.6), Z = this.rig.S;
     this.doll = new Ragdoll(this.rig, { vel: V(this.vel.x + this.push.x, 0, this.vel.z + this.push.z).clampLength(0, 5), blow, scene: g.scene, R: { belly: .3, neck: .22, head: .16, headY: .22, face: [.05, .48, .09], shoulder: .24, elbow: .13, wrist: .1, hip: .24, knee: .15, ankle: .1, toe: .07 },
       onThud: p => { sfx.slam(); g.shake(.9 * Z); g.fx.dust(p.x, p.z, 34, 4.5, .9, .5); g.fx.rocks(p.x, p.z, 12, 4); g.fx.blood(p.clone(), V(0, .5, 0), 90); } }); g.fx.clear(); sfx.die(); g.pack.scatter(); g.slow(.25, 1.1); /* the knight fell first: no victory */ }
+  struck(big) { sfx.splat(big); sfx.flesh(big); } // what a blow on him sounds like
   addPosture(n) { if (this.guard > 0 || ['stagger', 'howl', 'die', 'throw', 'enrage'].includes(this.state)) return; this.posture += n; this.postT = 2.5; if (this.posture >= 100 && !this.air) { this.posture = 100; this.pos.y = 0; this.riposted = false; this.queue = []; this.act('stagger', .08); if (this.dec) this.dec.dead = true; this.cry('yelp'); this.g.stop(.16); this.g.slow(.35, .45); this.g.note('Staggered! Light attack up close'); } }
   checkHits() {
     const c = this.clip, P = this.g.player; if (!c.hits) return;
@@ -334,7 +335,7 @@ export class Boss {
     if (o.cap) { const s = P.state, y0 = P.rig.yaw, big = c.big || crit, stab = s === 'dash' || s === 'riposte', up = ['light3', 'heavy', 'airHeavy'].includes(s); // the cut follows the swing
       this.wounds.cut(o.cap, at, up ? V(rnd(-.3, .3), 1, rnd(-.3, .3)) : V(Math.cos(y0), s === 'light2' ? .2 : -.4 + rnd(-.15, .15), -Math.sin(y0)), stab ? .24 : big ? rnd(.6, .78) : rnd(.4, .56), stab ? .17 : big ? .19 : .13, stab); }
     g.fx.blood(at, V(dir.x * .6 - Math.sin(P.rig.yaw) * .7, .35, dir.z * .6 - Math.cos(P.rig.yaw) * .7), c.crit ? 90 : 35); g.fx.blood(at, dir, c.crit ? 170 : c.big ? 110 : 70); // back towards the knight, and along the cut
-    g.fx.gush(part || this.rig.chest, at, c.crit ? 1.8 : c.big ? 1 : .6); this.stains.splash(at, c.crit ? 1.1 : c.big ? .8 : .62, c.crit ? .8 : c.big ? .55 : .42); sfx.splat(c.big); sfx.flesh(c.big); g.stop(c.stop ?? (c.crit ? .2 : c.big ? .11 : .065)); g.shake(c.crit ? .9 : c.big ? .5 : .28);
+    g.fx.gush(part || this.rig.chest, at, c.crit ? 1.8 : c.big ? 1 : .6); this.stains.splash(at, c.crit ? 1.1 : c.big ? .8 : .62, c.crit ? .8 : c.big ? .55 : .42); this.struck(c.big, at, part || this.rig.chest); g.stop(c.stop ?? (c.crit ? .2 : c.big ? .11 : .065)); g.shake(c.crit ? .9 : c.big ? .5 : .28);
     const y = this.rig.yaw, side = dir.x * Math.cos(y) - dir.z * Math.sin(y), fr = dir.x * Math.sin(y) + dir.z * Math.cos(y), k = c.big ? 1.6 : 1; this.rig.flinch(fr * 2.6 * k, side * 4.2 * k, -side * 2.2 * k);
     if (!this.clip) { this.vel.addScaledVector(dir, c.big ? 1.6 : .7); this.vel.y = 0; }
     if (this.hp <= 0) { this.blow = V(dir.x, 0, dir.z).normalize().multiplyScalar(c.crit || c.big || crit ? 5.5 : 3.4); this.kill(); return; }

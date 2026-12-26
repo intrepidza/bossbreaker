@@ -14,6 +14,9 @@ const N = 12, PR = 17.7, TOP = 6.6, RIPS = 22, TOLLS = 5, TAU = Math.PI * 2;
 const lathe = (pts, seg = 20) => new T.LatheGeometry(pts.map(([r, y]) => new T.Vector2(r, y)), seg);
 const tile = (g, u, v) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g; };
 export const RING = { r: [6.2, 14], warn: [1.8, 4], step: .13 }; // the note swells as it goes round, first bell to last: each circle's radius, seconds from circle to blow (more to run, more time), seconds between bells
+// materials drawn as a fine mesh of holes wherever they stand between the camera and the point `who`
+export function veil(mats, who) { for (const m of mats) m.onBeforeCompile = s => { s.uniforms.who = who; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 who;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      { vec3 w=(viewMatrix*vec4(who,1.)).xyz, q=-vViewPosition; float L=length(w), on=dot(q,w/L), off=length(q-w/L*on), k=(1.-smoothstep(1.3,2.2,off))*(1.-smoothstep(L-1.1,L-.5,on)); vec2 c=mod(gl_FragCoord.xy,4.); float d=fract(dot(floor(c),vec2(.5,.3125))+.03); if(k*.97>d) discard; }`); }; }
 export class Crypt {
   constructor(g, scene, arena) {
     this.g = g; this.scene = scene; this.arena = arena; this.G = new T.Group(); scene.add(this.G); this.t = 0; const { map, normalMap } = stoneMats(), stone = (color, r = .92, o = {}) => new T.MeshStandardMaterial({ map, normalMap, color, roughness: r, ...o });
@@ -46,8 +49,7 @@ export class Crypt {
     // moonlight through the broken eye
     const beam = one(new T.CylinderGeometry(2.3, 5.2, TOP + 9, 32, 1, true), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: this.fu, vertexShader: 'varying vec2 u; varying float f; void main(){ u=uv; vec4 p=modelViewMatrix*vec4(position,1.); f=pow(abs(dot(normalize(normalMatrix*normal),normalize(-p.xyz))),1.6); gl_Position=projectionMatrix*p; }', fragmentShader: 'varying vec2 u; varying float f; uniform float t; void main(){ float s=.75+.25*sin(u.x*50.+t*.2)*sin(u.x*23.-t*.13); gl_FragColor=vec4(vec3(.42,.55,.75)*f*s*.085*smoothstep(0.,.25,u.y),1.); }' }), 0, (TOP + 9) / 2); beam.renderOrder = 3;
     // a pillar, candle or bell between the camera and the knight is drawn as a fine mesh of holes, so he is never hidden
-    this.clear = { value: new T.Vector3() }; for (const m of [grey, pale, wax, bronze]) m.onBeforeCompile = s => { s.uniforms.who = this.clear; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 who;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-      { vec3 w=(viewMatrix*vec4(who,1.)).xyz, q=-vViewPosition; float L=length(w), on=dot(q,w/L), off=length(q-w/L*on), k=(1.-smoothstep(1.3,2.2,off))*(1.-smoothstep(L-1.1,L-.5,on)); vec2 c=mod(gl_FragCoord.xy,4.); float d=fract(dot(floor(c),vec2(.5,.3125))+.03); if(k*.97>d) discard; }`); };
+    this.clear = { value: new T.Vector3() }; veil([grey, pale, wax, bronze], this.clear);
     this.o = new T.Object3D(); this.o.rotation.order = 'YXZ'; this.rings = []; this.lone = []; this.marks = new Circles(scene, 44, WATER + .036); this.hum = 0; this.swingAll(0); this.water(); this.show(false);
   }
   water() {

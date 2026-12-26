@@ -48,6 +48,7 @@ const r = (a, b) => a + Math.random() * (b - a);
 // audio/sfx/flesh1.wav, flesh2.wav ... n = how many there are. Replace a file under the same name and it just works: silence at the
 // front is skipped, the volume is evened out and long tails fade, all here, never in the file. A missing file falls back to the synth.
 // at: share of the peak that counts as the start; max: seconds kept; db: loudness of the loudest moment; top: highest peak allowed, for clips with a sharp click in them; solo: a new one fades out the last; plain: a single file with no number in its name; loop: the file is a seamless loop, so it is cut at its quietest point instead of its ends
+// ext: the file type, if it is not a .wav
 // voice: Skarn has one throat. A sound of higher or equal rank cuts off the one before; a lower one is swallowed, so a grunt never hides a warning.
 // Listed in the order they are fetched: what is heard first and most often comes first.
 const BANK = {
@@ -84,9 +85,15 @@ const BANK = {
   inhale: { n: 4, at: .2, max: .58, db: -24 },
   loss: { n: 1, at: .1, max: 4, db: -7, plain: true },
   die: { n: 4, at: .2, max: 2.4, db: -11, voice: 3 },
+  // Mother Veyra's
+  toll: { n: 4, at: .5, max: 4.5, db: -13, ext: 'mp3' },
+  bellSlam: { n: 4, at: .3, max: 2.6, db: -11, ext: 'mp3' },
+  chain: { n: 4, at: .22, max: 1.3, db: -11, ext: 'mp3' },
+  shatter: { n: 4, at: .3, max: 1.4, db: -12, ext: 'mp3' },
+  hands: { n: 4, at: .2, max: 1.4, db: -15, ext: 'mp3' },
 };
 let throat = null;
-const loadBank = () => Promise.all(Object.entries(BANK).flatMap(([name, B]) => { B.takes = []; return Array.from({ length: B.n }, async (_, i) => { try { const q = await fetch(`audio/sfx/${name}${B.plain ? '' : i + 1}.wav`); if (!q.ok) return; const d = await ac.decodeAudioData(await q.arrayBuffer()); B.takes.push(measure(B.loop ? recut(d) : d, B)); } catch { /* the synth stands in */ } }); }));
+const loadBank = () => Promise.all(Object.entries(BANK).flatMap(([name, B]) => { B.takes = []; return Array.from({ length: B.n }, async (_, i) => { try { const q = await fetch(`audio/sfx/${name}${B.plain ? '' : i + 1}.${B.ext || 'wav'}`); if (!q.ok) return; const d = await ac.decodeAudioData(await q.arrayBuffer()); B.takes.push(measure(B.loop ? recut(d) : d, B)); } catch { /* the synth stands in */ } }); }));
 function recut(buf) { // turns a loop round so that it starts and ends in its quietest moment: one whole whoosh, ready to overlap with the next
   const n = buf.length, sr = buf.sampleRate, w = sr * .06 | 0, d0 = buf.getChannelData(0); let low = 1e9, cut = 0; for (let i = 0; i < n; i += w >> 2) { let q = 0; for (let j = 0; j < w; j++) q += d0[(i + j) % n] ** 2; if (q < low) { low = q; cut = (i + (w >> 1)) % n; } }
   const out = ac.createBuffer(buf.numberOfChannels, n, sr), ease = sr * .006 | 0; for (let c = 0; c < buf.numberOfChannels; c++) { const a = buf.getChannelData(c), b = out.getChannelData(c), step = a[n - 1] - a[0]; for (let i = 0; i < n; i++) { const k = (i + cut) % n; b[i] = a[k] + (k < ease ? step * (1 - k / ease) : 0); } } return out; // the small jump at the old join is smoothed away
@@ -162,11 +169,15 @@ export const sfx = {
   splat: big => { if (rec('splat', big ? 1.2 : .85, big ? .92 : 1.05)) return; noise('bandpass', 1400, 320, 2.2, .4, .012, big ? .3 : .18, .03); noise('lowpass', 900, 200, 3, .35, .02, .22, .1); },
   burst: () => { if (rec('burst')) return; noise('lowpass', 2400, 110, 1.2, 1, .002, .42); noise('bandpass', 1100, 260, 2.4, .7, .01, .4, .03); noise('bandpass', 1700, 500, 3, .35, .03, .5, .16); tone('sine', 150, 32, .9, .002, .34); },
   // Mother Veyra's bell: cracked bronze, so the partials sit slightly wrong against each other and beat
+  // her bell coming down in the water; k: loudness
+  bellSlam: (k = 1) => { if (rec('bellSlam', k)) return; sfx.slam(); sfx.knell(.62, .9 * k); },
+  chain: (k = 1, p = 1) => { if (rec('chain', k, p)) return; sfx.heavySwing(); sfx.gale(); },
   // a smaller bell answering: the same strike, fewer voices, soon gone
   chime: (p = 1, k = 1) => { const f = 92 * p; for (const [m, v, d] of [[1, .4, 1.5], [1.183, .26, 1.1], [2, .28, .8], [3.01, .14, .4]]) tone('sine', f * m, f * m * .997, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .2 * k, .002, .1); },
-  knell: (p = 1, k = 1) => { const f = 92 * p; for (const [m, v, d] of [[.5, .34, 3.4], [1, .4, 3], [1.012, .22, 2.6], [1.183, .3, 2.2], [1.506, .2, 1.8], [2, .3, 1.5], [2.03, .16, 1.2], [2.514, .15, 1], [3.01, .12, .7], [4.17, .09, .45], [5.43, .06, .3]]) tone('sine', f * m, f * m * .997, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .26 * k, .002, .14); noise('bandpass', 520 * p, 480, 9, .3 * k, .004, .5); },
+  // p: pitch, k: loudness. One recorded bell plays every size of bell; quiet ones are cut short, since many of those sound together
+  knell: (p = 1, k = 1) => { if (rec('toll', k, Math.min(2.2, Math.max(.6, p)), k > .75 ? 9 : 1.7)) return; const f = 92 * p; for (const [m, v, d] of [[.5, .34, 3.4], [1, .4, 3], [1.012, .22, 2.6], [1.183, .3, 2.2], [1.506, .2, 1.8], [2, .3, 1.5], [2.03, .16, 1.2], [2.514, .15, 1], [3.01, .12, .7], [4.17, .09, .45], [5.43, .06, .3]]) tone('sine', f * m, f * m * .997, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .26 * k, .002, .14); noise('bandpass', 520 * p, 480, 9, .3 * k, .004, .5); },
   // a falling bell bursting: a hard crack, a bright broken clang, pieces scattering, water
-  shatter: (p = 1, k = 1) => { noise('lowpass', 3200, 120, .8, .75 * k, .002, .3); for (const [m, d] of [[1, .7], [1.34, .5], [1.91, .4], [2.63, .3], [3.7, .22]]) tone('triangle', 330 * p * m, 322 * p * m, .13 * k / Math.sqrt(m), .002, d); noise('highpass', 5200, 2600, .8, .3 * k, .002, .22, .03); for (let i = 0; i < 4; i++) tone('sine', r(1500, 3800), r(1400, 3500), .035 * k, .002, .12, r(.08, .5)); tone('sine', 90, 34, .55 * k, .003, .3); },
+  shatter: (p = 1, k = 1) => { if (rec('shatter', k, p)) return; noise('lowpass', 3200, 120, .8, .75 * k, .002, .3); for (const [m, d] of [[1, .7], [1.34, .5], [1.91, .4], [2.63, .3], [3.7, .22]]) tone('triangle', 330 * p * m, 322 * p * m, .13 * k / Math.sqrt(m), .002, d); noise('highpass', 5200, 2600, .8, .3 * k, .002, .22, .03); for (let i = 0; i < 4; i++) tone('sine', r(1500, 3800), r(1400, 3500), .035 * k, .002, .12, r(.08, .5)); tone('sine', 90, 34, .55 * k, .003, .3); },
   thunder: () => { if (rec('thunder')) return; noise('highpass', 6500, 1800, .7, .8, .001, .12); noise('bandpass', 2400, 300, .8, .9, .002, .35); noise('lowpass', 700, 50, .7, 1, .01, 1.7, .05); tone('sine', 72, 26, .9, .004, 1.2); tone('sawtooth', 118, 122, .07, .05, .9, .1); },
   thunderFar: v => { noise('lowpass', 240, 60, .7, .42 * v, .25, 2.4); noise('lowpass', 420, 90, .8, .2 * v, .05, .9, .35); tone('sine', 48, 30, .22 * v, .3, 1.8); },
   boom: () => { tone('sine', 130, 18, 1, .002, 2.2); noise('lowpass', 5000, 50, .7, 1, .001, 1.9); noise('bandpass', 900, 180, .8, .8, .01, 1.2, .06); tone('sine', 2100, 1900, .06, .05, 2.4, .1); },
@@ -206,7 +217,15 @@ export const sfx = {
   gale: () => { if (rec('whirlwind', .8, .9)) return; noise('bandpass', 320, 1150, 1.5, .55, .3, .9); noise('lowpass', 600, 220, .8, .4, .2, 1); },
   // something under the water, coming up; then the hands breaking the surface
   burble: () => { for (let i = 0; i < 7; i++) { const f = r(90, 230), t = i * r(.08, .13); tone('sine', f, f * r(1.7, 2.6), .16, .01, .09, t); } noise('lowpass', 260, 520, 2, .2, .5, .3); },
-  grasp: () => { noise('lowpass', 2600, 400, .8, .5, .004, .35); noise('bandpass', 700, 1500, 3, .16, .05, .5, .03); for (let i = 0; i < 4; i++) tone('sawtooth', r(120, 190), r(70, 110), .035, .05, .4, i * .04); },
+  grasp: () => { if (rec('hands', .9)) return; noise('lowpass', 2600, 400, .8, .5, .004, .35); noise('bandpass', 700, 1500, 3, .16, .05, .5, .03); for (let i = 0; i < 4; i++) tone('sawtooth', r(120, 190), r(70, 110), .035, .05, .4, i * .04); },
+  // a blade going through plate into what is under it: the cut, the clang, and the plate ringing on. meat: 0 all armour, 1 all flesh
+  armour: (big, meat = .3) => {
+    const m = .5 + .55 * meat, c = 1.15 - .55 * meat; /* always both */ rec('flesh', (big ? 1.15 : .85) * m, big ? .86 : .98) || sfx.thump(big); rec('splat', (big ? 1.1 : .8) * m, big ? .9 : 1.04);
+    rec('block', (big ? 1.7 : 1.3) * c, big ? .72 : .9); metal((big ? .13 : .085) * c, big ? .8 : .45, r(big ? 170 : 250, big ? 240 : 360)); metal(.03 * c, .2, r(950, 1500)); noise('highpass', 5600, 3000, .7, .15 * c, .001, .05); if (big) noise('bandpass', 2300, 1400, 6, .1 * c, .01, .35, .05); // plates settling
+  },
+  // Orrun: a drowned, regal groan, and plate settling with each step
+  king: (k = 1) => { voice(88, 118, 62, .62 * k, 1.5, 8, 520); voice(59, 74, 44, .4 * k, 1.7, 13, 330); noise('bandpass', 900, 380, 1.4, .1 * k, .3, 1.1); },
+  plate: v => { rec('bigStep', v * .7); noise('bandpass', r(2600, 3600), 1900, 5, .1 * v, .002, .07); noise('bandpass', r(4200, 5600), 3000, 7, .05 * v, .002, .05, .04); },
   gather: () => { tone('sine', 220, 660, .09, .42, .2); noise('bandpass', 900, 2600, 2, .1, .46, .16); },
   lunge: () => { noise('bandpass', 700, 3200, 1.3, .42, .07, .3); noise('highpass', 6500, 3800, .8, .1, .05, .55); [1319, 1760, 2637].forEach((f, i) => tone('sine', f, f * .985, .045, .01, .5, .03 + i * .045)); tone('sine', 120, 62, .3, .01, .22); },
   crit: () => { if (rec('crit')) return; metal(.2, .5, 980); noise('highpass', 4200, 1500, .8, .6, .001, .16); tone('sine', 210, 48, .8, .002, .3); },

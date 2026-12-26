@@ -68,28 +68,31 @@ export function makeKnight(scene) {
     // pieces that come off under repeated hard hits, in order
     loose: [{ at: 2, m: rig.side[1].pauldron }, { at: 3, m: [plume, ...feathers] }, { at: 4, m: [tassets[0]] }, { at: 5, m: rig.side[0].pauldron }, { at: 6, m: [tassets[1]] }] };
 }
-function makeCape(scene, rig, mat) { // verlet cloth pinned to the shoulders
-  const W = 7, H = 9, rest = .125, P = [], O = [], g = new T.PlaneGeometry(1, 1, W - 1, H - 1), pos = g.attributes.position;
+// size: how much bigger than the knight its wearer is. o: a different cut of cloth: cols and rows of points, across (width at the shoulders), spread (width further down), long (length), thick (half its thickness in metres), calm (how heavily it hangs)
+export function makeCape(scene, rig, mat, size = 1, o = {}) { // verlet cloth pinned to the shoulders
+  const W = o.cols || 7, H = o.rows || 9, across = o.across || .42, spread = (o.spread || 1) * 6 / (W - 1), thick = o.thick || 0, air = 1 - (o.calm || 0), rest = .125 * size * (o.long || 1) * 8 / (H - 1), P = [], O = [], g = new T.PlaneGeometry(1, 1, W - 1, H - 1), pos = g.attributes.position;
   const m = new T.Mesh(g, mat.clone()); m.material.side = T.DoubleSide; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; scene.add(m);
-  const pin = (i, o) => o.set((i / (W - 1) - .5) * .42, .36 - Math.abs(i / (W - 1) - .5) * .06, -.15).applyMatrix4(rig.chest.matrixWorld);
+  if (thick) { const n = W * H, uv = g.attributes.uv.array, ix = [], two = new T.BufferGeometry(), at = (i, j, s) => s * n + j * W + i; for (let j = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++) { const a = at(i, j, 0), b = at(i + 1, j, 0), c = at(i, j + 1, 0), e = at(i + 1, j + 1, 0); ix.push(a, c, b, b, c, e, a + n, b + n, c + n, b + n, e + n, c + n); } const rim = (a, b) => ix.push(a, b, a + n, b, b + n, a + n); for (let i = 0; i < W - 1; i++) { rim(at(i, H - 1, 0), at(i + 1, H - 1, 0)); rim(at(i + 1, 0, 0), at(i, 0, 0)); } for (let j = 0; j < H - 1; j++) { rim(at(0, j, 0), at(0, j + 1, 0)); rim(at(W - 1, j + 1, 0), at(W - 1, j, 0)); }
+    two.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 6), 3)); two.setAttribute('normal', new T.BufferAttribute(new Float32Array(n * 6), 3)); two.setAttribute('uv', new T.BufferAttribute(new Float32Array([...uv, ...uv]), 2)); two.setIndex(ix); m.geometry = two; } // heavy cloth: two faces with an edge between them
+  const pin = (i, o) => o.set((i / (W - 1) - .5) * across, .36 - Math.abs(i / (W - 1) - .5) * .06, -.15).applyMatrix4(rig.chest.matrixWorld);
   const reset = () => { for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const v = P[j * W + i] || (P[j * W + i] = V()); pin(i, v); v.y -= j * rest * .95; v.x -= Math.sin(rig.yaw) * j * .02; v.z -= Math.cos(rig.yaw) * j * .02; (O[j * W + i] || (O[j * W + i] = V())).copy(v); } };
   const d = V(), c = V(), n = V(), inv = new T.Matrix4(); let time = 0; const UNDER = -.215; // gear slung on the back holds the cloth in behind it
   const link = (a, b, L, pa) => { d.subVectors(P[b], P[a]); const l = d.length() || 1e-5, k = (l - L) / l; if (pa) P[b].addScaledVector(d, -k); else { P[a].addScaledVector(d, k * .5); P[b].addScaledVector(d, -k * .5); } };
   return {
     mesh: m, reset, update(h) {
       if (!P.length) reset(); if (h <= 0) return; time += h; const dr = Math.exp(-4.2 * h);
-      for (let k = W; k < P.length; k++) { const v = P[k], o = O[k]; d.subVectors(v, o).multiplyScalar(dr); if (d.lengthSq() > .04) d.setLength(.2); o.copy(v); v.add(d); v.y -= 11 * h * h; const row = k / W | 0, u = row / (H - 1), wave = Math.sin(time * 9.5 - row * 1.05 + (k % W) * .35), G = wind.gust * u; // a billow that runs down the cloth, stronger towards the hem
+      for (let k = W; k < P.length; k++) { const v = P[k], o = O[k]; d.subVectors(v, o).multiplyScalar(dr); if (d.lengthSq() > .04) d.setLength(.2); o.copy(v); v.add(d); v.y -= (11 + 6 * (1 - air)) * h * h; const row = k / W | 0, u = row / (H - 1), wave = Math.sin(time * 9.5 - row * 1.05 + (k % W) * .35), G = wind.gust * u; // a billow that runs down the cloth, stronger towards the hem
         v.x += (wind.x * 5.4 - wind.z * wave * 8) * (.35 + u) * h * h; v.z += (wind.z * 5.4 + wind.x * wave * 8) * (.35 + u) * h * h; v.y += (1.2 + Math.sin(time * 12.3 - row * 1.4) * 7) * G * h * h; }
       const cols = [[rig.chest, 0, .2, .0, .235], [rig.chest, 0, .02, 0, .2], [rig.hips, 0, -.05, 0, .215], [rig.side[0].th, 0, .25, 0, .155], [rig.side[1].th, 0, .25, 0, .155], [rig.side[0].sh, 0, .15, 0, .125], [rig.side[1].sh, 0, .15, 0, .125]];
       for (let it = 0; it < 4; it++) {
         for (let i = 0; i < W; i++) pin(i, P[i]);
-        for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i; if (j) link(k - W, k, rest, j === 1); if (i && j) link(k - 1, k, .07 + j * .006); }
-        for (const [o, x, y, z, r] of cols) { c.set(x, y, z).applyMatrix4(o.matrixWorld); for (let k = W; k < P.length; k++) { n.subVectors(P[k], c); const l = n.length(); if (l < r) P[k].copy(c).addScaledVector(n, r / (l || 1)); } }
+        for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i; if (j) link(k - W, k, rest, j === 1); if (i && j) link(k - 1, k, (.07 + j * .006 * 8 / (H - 1)) * size * spread); }
+        for (const [o, x, y, z, r0] of cols) { const r = r0 * size + thick; c.set(x, y, z).applyMatrix4(o.matrixWorld); for (let k = W; k < P.length; k++) { n.subVectors(P[k], c); const l = n.length(); if (l < r) P[k].copy(c).addScaledVector(n, r / (l || 1)); } }
         if (this.press) { inv.copy(rig.chest.matrixWorld).invert(); for (let k = W; k < P.length; k++) { c.copy(P[k]).applyMatrix4(inv); if (c.z > UNDER) continue; for (const [x0, y0, x1, y1, r] of this.press) { const ex = x1 - x0, ey = y1 - y0, u = clamp(((c.x - x0) * ex + (c.y - y0) * ey) / (ex * ex + ey * ey)); if (Math.hypot(c.x - x0 - ex * u, c.y - y0 - ey * u) < r) { c.z = UNDER; P[k].copy(c.applyMatrix4(rig.chest.matrixWorld)); break; } } } }
         for (let k = W; k < P.length; k++) { const v = P[k]; if (v.y < .03) { const f = .03 + ground.at(v.x, v.z); if (v.y < f) v.y = f; } }
       }
     },
-    draw() { if (!P.length) return; P.forEach((v, i) => pos.setXYZ(i, v.x, v.y, v.z)); pos.needsUpdate = true; g.computeVertexNormals(); }
+    draw() { if (!P.length) return; if (thick) { const q = m.geometry.attributes.position, N = m.geometry.attributes.normal, k = W * H; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const e = j * W + i; d.subVectors(P[j * W + Math.min(W - 1, i + 1)], P[j * W + Math.max(0, i - 1)]); c.subVectors(P[Math.min(H - 1, j + 1) * W + i], P[Math.max(0, j - 1) * W + i]); n.crossVectors(d, c).normalize(); const t = thick * (j === H - 1 ? 1.25 : j ? 1 : .7), v = P[e]; q.setXYZ(e, v.x + n.x * t, v.y + n.y * t, v.z + n.z * t); q.setXYZ(e + k, v.x - n.x * t, v.y - n.y * t, v.z - n.z * t); N.setXYZ(e, n.x, n.y, n.z); N.setXYZ(e + k, -n.x, -n.y, -n.z); } q.needsUpdate = N.needsUpdate = true; return; } P.forEach((v, i) => pos.setXYZ(i, v.x, v.y, v.z)); pos.needsUpdate = true; g.computeVertexNormals(); }
   };
 }
 

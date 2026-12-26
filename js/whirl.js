@@ -4,22 +4,24 @@ import { V, rnd, clamp, damp } from './rig.js';
 
 const NOISE = 'float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); } float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }\n';
 export class Whirl { // nested funnels of torn, spiralling streaks over a swirl of dust on the ground
-  constructor(g) {
-    this.g = g; this.pow = { value: 0 }; this.time = { value: 0 }; this.group = new T.Group(); this.group.visible = false; g.scene.add(this.group); this.acc = 0;
+  // o: wide, tall: how much bigger than the knight's own; floor: radius of the swirl of dust; faint: how strongly that swirl shows
+  constructor(g, { wide = 1, tall = 1, floor = 3, faint = 1 } = {}) {
+    this.wide = wide; this.tall = tall; this.g = g; this.pow = { value: 0 }; this.time = { value: 0 }; this.group = new T.Group(); this.group.visible = false; g.scene.add(this.group); this.acc = 0;
     for (const [r0, r1, H, a, dir, n] of [[1.25, 2.05, 2.5, .62, 1, 5], [.95, 1.6, 2.9, .5, 1.45, 4], [1.6, 2.35, 1.5, .42, .75, 7]]) {
       const geo = new T.CylinderGeometry(r1, r0, H, 40, 10, true); geo.translate(0, H / 2 + .04, 0); const m = new T.Mesh(geo, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { p: this.pow, t: this.time, a: { value: a }, d: { value: dir }, n: { value: n } },
         vertexShader: NOISE + 'varying vec2 u; uniform float t,p,d; void main(){ u=uv; vec3 q=position; float w=1.+(ns(vec2(uv.y*3.,t*3.*d))-.5)*.28; q.xz*=w*(.55+.45*p); q.y*=.35+.65*p; q.x+=sin(uv.y*4.+t*9.)*.1*uv.y; q.z+=cos(uv.y*4.+t*9.)*.1*uv.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.); }',
         fragmentShader: NOISE + `varying vec2 u; uniform float t,p,a,d,n; void main(){ float s=u.x+t*3.4*d+u.y*.55; // the streaks climb as they circle
           float c=fract(s)*n; float k=ns(vec2(floor(c*1.)+.5+c*.9,u.y*9.-t*2.))*.45+ns(vec2(s*n*2.2,u.y*26.+sin(s*6.283)*2.))*.75; float edge=smoothstep(0.,.14,u.y)*smoothstep(1.,.55,u.y); float al=smoothstep(.62,.92,k)*edge*a*p; if(al<.012)discard; gl_FragColor=vec4(mix(vec3(.72,.66,.56),vec3(1.,.98,.94),smoothstep(.7,1.,k)),al); }` }));
-      m.frustumCulled = false; m.renderOrder = 3; this.group.add(m);
+      m.scale.set(wide, tall, wide); m.frustumCulled = false; m.renderOrder = 3; this.group.add(m);
     }
-    const s = new T.Mesh(new T.PlaneGeometry(6, 6).rotateX(-Math.PI / 2), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { p: this.pow, t: this.time }, vertexShader: 'varying vec2 v; void main(){ v=position.xz/3.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: NOISE + 'varying vec2 v; uniform float p,t; void main(){ float r=length(v); if(r>1.)discard; float a=atan(v.y,v.x); float k=ns(vec2(a*2.6+log(r+.05)*5.+t*17.,r*5.))*.6+ns(vec2(a*5.+log(r+.05)*9.+t*24.,r*12.))*.4; float al=smoothstep(.5,.85,k)*smoothstep(1.,.6,r)*smoothstep(.12,.34,r)*.6*p; gl_FragColor=vec4(.74,.67,.56,al); }' }));
-    s.position.y = .04; s.renderOrder = 2; this.group.add(s);
+    const s = new T.Mesh(new T.PlaneGeometry(6, 6).rotateX(-Math.PI / 2), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { p: this.pow, t: this.time, f: { value: faint } }, vertexShader: 'varying vec2 v; void main(){ v=position.xz/3.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: NOISE + 'varying vec2 v; uniform float p,t,f; void main(){ float r=length(v); if(r>1.)discard; float a=atan(v.y,v.x); float k=ns(vec2(a*2.6+log(r+.05)*5.+t*17.,r*5.))*.6+ns(vec2(a*5.+log(r+.05)*9.+t*24.,r*12.))*.4; float al=smoothstep(.5,.85,k)*smoothstep(1.,.6,r)*smoothstep(.12,.34,r)*.6*p*f; gl_FragColor=vec4(.74,.67,.56,al); }' }));
+    s.scale.set(floor / 3, 1, floor / 3); s.position.y = .04; s.renderOrder = 2; this.group.add(s);
   }
+  still() { this.pow.value = 0; this.group.visible = false; }
   update(dt, on, pos) {
     this.time.value += dt; this.pow.value = damp(this.pow.value, on ? 1 : 0, on ? 13 : 5.5, dt); const p = this.pow.value; this.group.visible = p > .015; if (!this.group.visible) return; this.group.position.set(pos.x, 0, pos.z); if (!on) return;
-    const fx = this.g.fx; this.acc += dt * 130; while (this.acc > 1) { this.acc--; const a = rnd(6.28), r = rnd(1, 2.3), v = rnd(8, 14), leaf = Math.random() < .3; // grit and shreds dragged round and up
-      fx.p(pos.x + Math.cos(a) * r, rnd(.05, 1.7), pos.z + Math.sin(a) * r, Math.sin(a) * v - Math.cos(a) * 3.5, rnd(1, 4.5), -Math.cos(a) * v - Math.sin(a) * 3.5, leaf ? { l: rnd(.25, .5), s: rnd(.04, .08), c: [.27, .2, .14], g: 2, d: 1.6 } : { l: rnd(.18, .4), s: rnd(.1, .22), s1: rnd(.35, .6), c: [.66, .6, .5], a: .3, d: 2.2 }); }
+    const fx = this.g.fx; this.acc += dt * 130; while (this.acc > 1) { this.acc--; const a = rnd(6.28), r = rnd(1, 2.3) * this.wide, v = rnd(8, 14) * this.wide, leaf = Math.random() < .3; // grit and shreds dragged round and up
+      fx.p(pos.x + Math.cos(a) * r, rnd(.05, 1.7) * this.tall, pos.z + Math.sin(a) * r, Math.sin(a) * v - Math.cos(a) * 3.5, rnd(1, 4.5), -Math.cos(a) * v - Math.sin(a) * 3.5, leaf ? { l: rnd(.25, .5), s: rnd(.04, .08), c: [.27, .2, .14], g: 2, d: 1.6 } : { l: rnd(.18, .4), s: rnd(.1, .22), s1: rnd(.35, .6), c: [.66, .6, .5], a: .3, d: 2.2 }); }
     this.g.trauma = Math.max(this.g.trauma, .24);
   }
 }

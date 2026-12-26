@@ -6,6 +6,8 @@ import { Player, BRACE, LUNGE } from './player.js';
 import { Boss, BC, MOVES } from './boss.js';
 import { Veyra } from './veyra.js';
 import { Crypt } from './crypt.js';
+import { Orrun } from './orrun.js';
+import { Hall } from './hall.js';
 import { audio, music, sfx } from './audio.js';
 import { Pack } from './hyena.js';
 import { Vents } from './vents.js';
@@ -34,7 +36,7 @@ const input = { keys: new Set(), held: { block: false, sprint: false, heavy: fal
   take(n) { if (this.buf && this.buf.n === n && g.mode === 'play') { if (performance.now() - this.buf.t < 420) { this.buf = null; return true; } this.buf = null; } return false; } };
 const g = { scene, input, mode: 'title', lock: true, time: 0, active: false, practice: false, hitstop: 0, slowT: 0, slowK: 1, trauma: 0, force: null, hold: false, showHit: false };
 g.fx = new FX(scene); g.stop = s => { g.hitstop = Math.max(g.hitstop, s); }; g.shake = a => { g.trauma = Math.min(1.2, g.trauma + a); }; g.slow = (k, t) => { g.slowK = k; g.slowT = t; };
-g.boss = new Boss(g); g.player = new Player(g); g.pack = new Pack(g); g.vents = own(() => new Vents(g)); g.storm = new Storm(g, arena); g.wind = own(() => new Wind(g)); g.cam = cam; g.rain = new Rain(g, arena); const title = new Title(g.player); g.camYaw = () => { cam.getWorldDirection(tmp); return Math.atan2(tmp.x, tmp.z); }; const P = g.player, skarn = g.boss; let B = skarn, veyra = null, crypt = null;
+g.boss = new Boss(g); g.player = new Player(g); g.pack = new Pack(g); g.vents = own(() => new Vents(g)); g.storm = new Storm(g, arena); g.wind = own(() => new Wind(g)); g.cam = cam; g.rain = new Rain(g, arena); const title = new Title(g.player); g.camYaw = () => { cam.getWorldDirection(tmp); return Math.atan2(tmp.x, tmp.z); }; const P = g.player, skarn = g.boss; let B = skarn, set = null; const met = {}; // set: the arena in use, if it is not Skarn's ring; met: the others and their arenas, once built
 
 const KEY = { ControlLeft: 'roll', ControlRight: 'roll', KeyC: 'roll', Space: 'jump', KeyR: 'heal', KeyX: 'swap' };
 // Browsers never let a page block Ctrl+W, so ask before leaving if Ctrl was just used to roll
@@ -92,14 +94,14 @@ function camera(dt) {
   const big = B.rig.S - 1 + B.tall, d = Math.hypot(B.pos.x - P.pos.x, B.pos.z - P.pos.z), near = clamp((5 + big * 3 - d) / 3.5), locked = g.lock && B.alive && P.hp > 0;
   if (P.doll) tmp.copy(P.doll.pelvis).setY(Math.max(.9, P.doll.pelvis.y + .3)); else tmp.copy(P.pos).setY(1.52 + P.pos.y); // watch the body, not where he stood
   view.piv.x = damp(view.piv.x, tmp.x, 13, dt); view.piv.z = damp(view.piv.z, tmp.z, 13, dt); view.piv.y = damp(view.piv.y, tmp.y, 9, dt);
-  if (locked) { const to = Math.atan2(B.pos.x - view.piv.x, B.pos.z - view.piv.z); view.yaw += wrap(to - view.yaw) * (1 - Math.exp(-(d < 1.6 ? 4 : 8) * dt)); view.pitch = damp(view.pitch, lerp(.2, .36, near), 5, dt); }
+  if (locked) { const to = Math.atan2(B.pos.x - view.piv.x, B.pos.z - view.piv.z); view.yaw += wrap(to - view.yaw) * (1 - Math.exp(-(d < 1.6 ? 4 : 8) * dt)); view.pitch = damp(view.pitch, lerp(.2, .36, near) + (B.aside ? .07 : 0), 5, dt); }
   else { view.yaw -= mx; view.pitch = clamp(view.pitch + my, -.35, 1.15); }
   view.dist = damp(view.dist, lerp(4.7, 5.5, locked ? near : 0) + (locked ? big * 2.6 : 0) + (P.sprinting ? .4 : 0), 5, dt);
   const cp = Math.cos(view.pitch), fx = Math.sin(view.yaw) * cp, fy = -Math.sin(view.pitch), fz = Math.cos(view.yaw) * cp; let D = view.dist;
   // stay inside the stone ring and above ground
-  const px = view.piv.x, pz = view.piv.z, under = g.place === 'crypt', lim = under ? 20.8 : RAD - .5 /* in the crypt whatever stands between turns see-through (crypt.js) */, bq = px * fx + pz * fz, A = fx * fx + fz * fz, cc = px * px + pz * pz - lim * lim, disc = bq * bq - A * cc; if (disc > 0) D = Math.min(D, (bq + Math.sqrt(disc)) / A); if (fy > 0) D = Math.min(D, (view.piv.y - .25) / fy); D = Math.max(D, 1.1);
-  const so = (view.so = damp(view.so || 0, locked ? .8 : .3, 4, dt)) * clamp(D / 3), sx = -Math.cos(view.yaw) * so, sz = Math.sin(view.yaw) * so; cam.position.set(px - fx * D + sx, view.piv.y - fy * D + .12, pz - fz * D + sz);
-  look.set(px + fx * 4 + sx * .6, view.piv.y + fy * 4 + (locked ? .75 + big * 1.1 : .25), pz + fz * 4 + sz * .6); cam.lookAt(look);
+  const px = view.piv.x, pz = view.piv.z, under = g.inside, lim = under ? 20.8 : RAD - .5 /* indoors whatever stands between turns see-through (veil() in crypt.js) */, bq = px * fx + pz * fz, A = fx * fx + fz * fz, cc = px * px + pz * pz - lim * lim, disc = bq * bq - A * cc; if (disc > 0) D = Math.min(D, (bq + Math.sqrt(disc)) / A); if (fy > 0) D = Math.min(D, (view.piv.y - .25) / fy); D = Math.max(D, 1.1);
+  const so = (view.so = damp(view.so || 0, locked ? B.aside ?? .8 : .3, 4, dt)) * clamp(D / 3), sx = -Math.cos(view.yaw) * so, sz = Math.sin(view.yaw) * so; cam.position.set(px - fx * D + sx, view.piv.y - fy * D + .12, pz - fz * D + sz);
+  const lean = locked && B.aside ? .12 : .6; look.set(px + fx * 4 + sx * lean, view.piv.y + fy * 4 + (locked ? .75 + big * 1.1 : .25), pz + fz * 4 + sz * lean); cam.lookAt(look);
   if (P.state === 'stunned') { const q = Math.min(1, P.t * 3) * clamp((2 - P.t) * 2) * opt.shake; cam.rotateZ(Math.sin(g.real * 2.7) * .05 * q); cam.rotateX(Math.sin(g.real * 1.9) * .02 * q); }
   g.trauma = Math.max(0, g.trauma - dt * 1.9); const s = Math.min(1, g.trauma) ** 2 * opt.shake, t = g.real * 34;
   cam.position.x += Math.sin(t * 1.1) * .13 * s; cam.position.y += Math.sin(t * 1.37 + 1) * .13 * s; cam.rotateZ(Math.sin(t * .93 + 2) * .035 * s); cam.rotateX(Math.sin(t * 1.23) * .018 * s);
@@ -137,7 +139,7 @@ addEventListener('click', e => { if (idle()) { e.preventDefault(); e.stopPropaga
 // Beating Skarn opens the way to Mother Veyra, for good on this computer. Practice (and she, until then) is tucked away: the ~ key shows or hides those buttons on the title screen
 const beaten = () => store.get('beaten', false) || store.get('best', 0) > 0; // a saved best time is a win from before this was kept
 const wayOpen = () => { $('goveyra').hidden = !beaten() && $('goprac').hidden; }; wayOpen();
-addEventListener('keydown', e => { if (g.mode !== 'title' || $('title').hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !(e.code === 'Backquote' || e.key === '~')) return; const h = !$('goprac').hidden; for (const id of ['goprac', 'goveyraprac']) $(id).hidden = h; wayOpen(); }, true);
+addEventListener('keydown', e => { if (g.mode !== 'title' || $('title').hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !(e.code === 'Backquote' || e.key === '~')) return; const h = !$('goprac').hidden; for (const id of ['goprac', 'goveyraprac', 'goorrun', 'goorrunprac']) $(id).hidden = h; wayOpen(); }, true);
 addEventListener('keydown', e => { if (!idle() || e.repeat || e.ctrlKey || e.altKey || e.metaKey || /^(Tab|Escape|Shift|Control|Alt|Meta|F\d*|f|CapsLock)/.test(e.key)) return; e.preventDefault(); e.stopPropagation(); reveal(); addEventListener('keyup', () => setTimeout(() => g.mode === 'title' && $('go').focus({ preventScroll: true })), { once: true }); }, true); // the focus waits for the key to come up, so one press can't also start the fight
 document.addEventListener('visibilitychange', () => { if (g.mode === 'title') audio.suspend(document.hidden); });
 const musicLabel = () => { $('music').textContent = $('music2').textContent = `Music: ${opt.music ? 'on' : 'off'}`; }; musicLabel();
@@ -145,12 +147,12 @@ $('music').onclick = () => { audio.init(); audio.volume(opt.vol); if (opt.music 
 $('music2').onclick = () => { opt.music = !opt.music; store.set('music', opt.music); musicLabel(); tune(.3); };
 function show(id) { tune(); if (id !== 'title') $('title').classList.remove('idle'); $('vig').hidden = g.mode === 'title'; for (const s of ['title', 'pause', 'end', 'board']) $(s).hidden = s !== id; $('hud').classList.toggle('on', id !== 'title' && !g.cut && g.mode !== 'intro'); }
 // ---------- which boss, which arena ----------
-// Mother Veyra and her crypt are only built the first time someone goes to face her.
+// Every boss but Skarn, and the place they fight in, is only built the first time someone goes to face them.
+const PLACE = { skarn: 'yard', veyra: 'crypt', orrun: 'hall' }, BUILD = { veyra: () => { const a = new Crypt(g, scene, arena); return { arena: a, boss: new Veyra(g, a) }; }, orrun: () => { const a = new Hall(g, scene, arena); return { arena: a, boss: new Orrun(g, a) }; } };
 function face(who) {
-  if (who === 'veyra' && !veyra) { crypt = new Crypt(g, scene, arena); veyra = new Veyra(g, crypt); }
-  const here = who === 'veyra' ? 'crypt' : 'yard'; if (g.place === here) return; g.place = here; B.leave?.(); B = g.boss = here === 'crypt' ? veyra : skarn;
-  for (const o of yard) o.visible = here === 'yard'; skarn.rig.root.visible = here === 'yard'; if (veyra) { veyra.show(here === 'crypt'); crypt.show(here === 'crypt'); } if (here === 'yard') g.storm.reset();
-  $('foe').querySelector('span').firstChild.textContent = B.name; const [a, b] = B.name.split(', '); $('name-card').firstChild.textContent = a; $('name-card').lastElementChild.textContent = b; $('prac').hidden = true; $('pracskarn').hidden = here !== 'yard'; $('pracveyra').hidden = here === 'yard'; $('armbtn').firstChild.textContent = B.short + "'s attacks: "; $('pracwho').textContent = B.short;
+  if (g.place === PLACE[who]) return; B.leave?.(); if (set) { met[g.who].boss.show(false); set.show(false); set = null; } const home = who === 'skarn'; // put the last place away first: each remembers the daylight it found
+  if (!home) met[who] ||= BUILD[who](); g.place = PLACE[who]; g.who = who; g.inside = !home; for (const o of yard) o.visible = home; skarn.rig.root.visible = home; B = g.boss = home ? skarn : met[who].boss; if (home) g.storm.reset(); else { set = met[who].arena; B.show(true); set.show(true); }
+  $('foe').querySelector('span').firstChild.textContent = B.name; const [a, b] = B.name.split(', '); $('name-card').firstChild.textContent = a; $('name-card').lastElementChild.textContent = b; $('prac').hidden = true; for (const k in PLACE) $('prac' + k).hidden = k !== who; $('armbtn').firstChild.textContent = B.short + "'s attacks: "; $('pracwho').textContent = B.short;
 }
 function start() {
   if (!g.place) face('skarn');
@@ -166,7 +168,7 @@ function pause() { g.mode = 'pause'; show('pause'); input.keys.clear(); input.mo
 function resume() { g.mode = 'play'; show(null); audio.suspend(false); document.activeElement?.blur(); lockPointer(); }
 function end(won) { g.mode = won ? 'won' : 'dead'; g.endT = 0; tune(1.2); const ms = g.killMs; const pc = Math.ceil(B.hp / B.hpMax * 100); setTimeout(() => { if (g.mode !== (won ? 'won' : 'dead')) return; won ? sfx.win() : sfx.lose(); $('endh').textContent = won ? B.epitaph : 'You died'; $('end').className = won ? 'screen won' : 'screen'; $('endp').textContent = won ? `${B.short} fell in ${clock(ms)}` : `${B.short} had ${pc}% health left.`; const first = won && B === skarn && !g.practice; if (first && !g.test) { store.set('beaten', true); wayOpen(); } $('nextboss').hidden = !first; show('end'); if (document.pointerLockElement) { hadLock = false; document.exitPointerLock(); } $('again').focus({ preventScroll: true }); won && B === skarn ? offerScore(ms) : $('score').hidden = true; }, won ? 50 : 3400); } // a loss first shows Skarn's howl and the pack at the body
 g.onDeath = () => end(false); g.onWin = () => { g.killMs = Math.round(g.clock * 1000); if (B !== skarn) { g.mode = 'fall'; tune(2.5); return; } g.mode = 'cut'; tune(2.5); input.buf = null; input.mouse = {}; g.cut = new Cutscene(g, () => { g.fromCut = true; end(true); }); };
-$('go').onclick = () => { g.practice = false; face('skarn'); start(); }; $('goprac').onclick = () => { g.practice = true; face('skarn'); start(); }; $('goveyra').onclick = $('nextboss').onclick = () => { g.practice = false; face('veyra'); start(); }; $('goveyraprac').onclick = () => { g.practice = true; face('veyra'); start(); }; g.onFallen = () => end(true); $('resume').onclick = resume; $('armbtn').onclick = () => arm(!g.armed); $('again').onclick = start; $('restart').onclick = start; $('quit').onclick = $('totitle').onclick = () => { g.mode = 'title'; g.cut?.dispose(); g.cut = null; P.reset(); B.reset(); g.pack.reset(); g.vents.reset(); g.storm.reset(); g.fx.clear(); g.fx.wash(); audio.suspend(false); show('title'); };
+$('go').onclick = () => { g.practice = false; face('skarn'); start(); }; $('goprac').onclick = () => { g.practice = true; face('skarn'); start(); }; $('goveyra').onclick = $('nextboss').onclick = () => { g.practice = false; face('veyra'); start(); }; $('goveyraprac').onclick = () => { g.practice = true; face('veyra'); start(); }; $('goorrun').onclick = () => { g.practice = false; face('orrun'); start(); }; $('goorrunprac').onclick = () => { g.practice = true; face('orrun'); start(); }; g.onFallen = () => end(true); $('resume').onclick = resume; $('armbtn').onclick = () => arm(!g.armed); $('again').onclick = start; $('restart').onclick = start; $('quit').onclick = $('totitle').onclick = () => { g.mode = 'title'; g.cut?.dispose(); g.cut = null; P.reset(); B.reset(); g.pack.reset(); g.vents.reset(); g.storm.reset(); g.fx.clear(); g.fx.wash(); audio.suspend(false); show('title'); };
 for (const k of ['sens', 'vol', 'shake']) { const el = $(k); el.value = opt[k]; el.oninput = () => { opt[k] = +el.value; store.set(k, opt[k]); if (k === 'vol') audio.volume(opt.vol); }; }
 
 // ---------- leaderboard ----------
@@ -205,18 +207,18 @@ document.querySelectorAll('.fs').forEach(b => { b.onclick = () => { fullscreen()
 // ---------- simulation ----------
 const caps = []; function hitboxes() { for (let i = B.caps.length; i < caps.length; i++) if (caps[i]) caps[i].visible = false; const on = g.showHit && g.practice; B.caps.forEach(([a, x, b, y, r], i) => { const m = caps[i] ||= (() => { const q = new T.Mesh(new T.CapsuleGeometry(1, 1, 4, 10), new T.MeshBasicMaterial({ color: 0x18c0ff, wireframe: true, transparent: true, opacity: .5 })); scene.add(q); return q; })(); m.visible = on; if (!on) return; const p = x.clone().applyMatrix4(a.matrixWorld), q = y.clone().applyMatrix4(b.matrixWorld), L = p.distanceTo(q); m.geometry.dispose(); m.geometry = new T.CapsuleGeometry(r, L, 4, 10); m.position.copy(p).add(q).multiplyScalar(.5); m.quaternion.setFromUnitVectors(tmp.set(0, 1, 0), q.sub(p).normalize()); }); }
 function step(h) {
-  g.time += h; P.update(h); B.update(h); if (g.place === 'crypt') crypt.step(h); else { g.pack.update(h); g.vents.update(h); } P.ablaze.update(h); B.ablaze.update(h); g.fx.step(h);
+  g.time += h; P.update(h); B.update(h); if (set) set.step(h); else { g.pack.update(h); g.vents.update(h); } P.ablaze.update(h); B.ablaze.update(h); g.fx.step(h);
   // bodies push apart; the gnoll is much heavier
   let dx = P.pos.x - B.pos.x, dz = P.pos.z - B.pos.z, d = Math.hypot(dx, dz) || .001; const Z = B.rig.S, min = (P.state === 'roll' ? .35 + .6 * Z : .35 + .8 * Z) + (B.girth || 0); if (d < min && B.pos.y < .6 && !(B.state === 'stampede' && P.state === 'roll') && !(P.state === 'dash' && P.pastYaw != null) && B.alive && !g.cut && P.hp > 0 && !['held', 'thrown', 'impaled'].includes(P.state)) { const k = (min - d) / d; P.pos.x += dx * k * .85; P.pos.z += dz * k * .85; B.pos.x -= dx * k * .15; B.pos.z -= dz * k * .15; }
   const rad = Math.hypot(P.pos.x, P.pos.z), flung = P.state === 'thrown', slid = P.state === 'knock' && P.t < .7 && P.push.length() > 2.5; // thrown or knocked onto the spikes?
-  if (g.place !== 'crypt' && (flung || slid) && rad > RAD - .95 && P.spikeSafe <= 0) { const a = Math.atan2(P.pos.z, P.pos.x), q = PILLARS.find(p => Math.abs(wrap(p.a - a)) * rad < p.w / 2 + .4 && P.pos.y < p.h - .6); if (q) P.impale(q, flung ? (P.bounces ? 16 : 30) : 18); // fall damage was already taken on the first bounce
+  if (!set && (flung || slid) && rad > RAD - .95 && P.spikeSafe <= 0) { const a = Math.atan2(P.pos.z, P.pos.x), q = PILLARS.find(p => Math.abs(wrap(p.a - a)) * rad < p.w / 2 + .4 && P.pos.y < p.h - .6); if (q) P.impale(q, flung ? (P.bounces ? 16 : 30) : 18); // fall damage was already taken on the first bounce
     else if (flung) { const nx = P.pos.x / rad, nz = P.pos.z / rad, v = P.vel.x * nx + P.vel.z * nz; if (v > 0) { P.vel.x -= nx * v * 1.4; P.vel.z -= nz * v * 1.4; sfx.dent(); g.shake(.5); } } }
   if (P.state !== 'impaled') for (const [o, r] of [[P, RAD - .85], [B, RAD - 1.5 * B.rig.S]]) { const l = Math.hypot(o.pos.x, o.pos.z); if (l > r) { o.pos.x *= r / l; o.pos.z *= r / l; } }
 }
 let beat = 0; const PAT = [1, 0, 0, .5, 0, 0, .8, 0], PAT2 = [1, 0, .5, .6, 0, .5, .9, .4];
 function advance(dt) {
   g.real = (g.real || 0) + dt; if (g.endT !== undefined) g.endT += dt; pollPad(dt); if (g.mode === 'pause') return; if (g.mode === 'title') { title.update(dt); return; }
-  if (g.place === 'crypt') { crypt.clear.value.copy(view.piv); crypt.update(dt); } else g.wind.update(dt);
+  if (set) { set.clear.value.copy(view.piv); set.update(dt); } else g.wind.update(dt);
   g.intro?.update(dt); if (g.mode === 'play') g.clock += dt; // real fight time: pauses and the cutscene do not count
   let s = dt; if (g.hitstop > 0) { g.hitstop -= dt; s *= .04; } else if (g.slowT > 0) { g.slowT -= dt; s *= g.slowK; }
   g.cut?.update(dt); const n = Math.max(1, Math.ceil(s * 120)); for (let i = 0; i < n; i++) step(s / n);
