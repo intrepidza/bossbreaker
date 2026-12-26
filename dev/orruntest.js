@@ -13,7 +13,7 @@ window.orrunFight = (skill, w = 'sword', max = 180) => { const B = setup(8, w); 
     if (B.state === 'whirl' && B.t < 3.75) { busy = true; if (d < B.reach + 1.2 && Math.random() < skill) g.test.move = Math.hypot(P.pos.x, P.pos.z) > 12.5 ? go(Math.atan2(-P.pos.x, -P.pos.z) + .9) : go(to + Math.PI); }
     if (!busy) { if (P.hp < 45 && P.flasks && P.free && d > 3) g.input.press('heal'); else if (P.hp < 45 && P.flasks && P.free) g.test.move = go(to + Math.PI); else if (d > 2.3) g.test.move = go(to); else if (P.free && P.st > 30) g.input.press('light'); }
     G.advance(1 / 60); if (!isFinite(P.pos.x + B.pos.x + B.hp + B.rig.cur[0])) { nan = 1; break; } }
-  return { bled: seen.bled || 0, mode: g.mode === 'fall' ? 'won' : g.mode, t: Math.round(t), hp: Math.round(P.hp), boss: Math.round(B.hp), stag, nan, seen, two, echoes, lost: +(lost / 60).toFixed(1) }; };
+  return { bled: seen.bled || 0, mode: g.mode === 'cut' ? 'won' : g.mode, t: Math.round(t), hp: Math.round(P.hp), boss: Math.round(B.hp), stag, nan, seen, two, echoes, lost: +(lost / 60).toFixed(1) }; };
 window.orrunFights = async (n, skill = .9) => { const R = []; for (let i = 0; i < n; i++) { const w = i % 2 ? 'axe' : 'sword', r = orrunFight(skill, w); R.push(`${w} ${r.mode} ${r.t}s, me ${r.hp}, him ${r.boss}, ${r.stag} stagger, stage two at ${r.two}s, ${['reap', 'grab', 'choke', 'sunder'].map(k => (r.seen[k] || 0) + ' ' + k).join(' ')}, ${r.echoes} echo, unarmed ${r.lost}s${r.nan ? ' NAN' : ''}`); await new Promise(q => setTimeout(q, 1)); } return R; };
 export { };
 // the whirlwind. whirlRules()

@@ -7,6 +7,7 @@ import { audio } from './audio.js';
 import { Sheet, no, mix } from './mouth.js';
 import { makeCrown } from './crown.js';
 import { veil } from './crypt.js';
+import { Glass } from './glass.js';
 
 const TAU = Math.PI * 2, RIM = 16.35, STEP = .34, WX = 23, Z0 = -27, Z1 = 29, HIGH = 17, PALE = new T.Color(0x9fc4d8), CX = 18.6, SUN = [-30, 14, -5]; // the sun comes in low through the west windows: only where it does is there any light to speak of
 const tile = (g, u, v) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g; };
@@ -41,9 +42,10 @@ export class Hall {
     const bays = [-20.5, -12.3, -4.1, 4.1, 12.3, 20.5], W = 3, sill = 4.2, top = 11.6, block = []; for (const s of [1, -1]) { const sh = new T.Shape([[Z0, 0], [Z1, 0], [Z1, HIGH], [Z0, HIGH]].map(p => new T.Vector2(...p))); for (const z of bays) { const h = new T.Path(); h.moveTo(z - W / 2, sill); h.lineTo(z + W / 2, sill); h.lineTo(z + W / 2, top); h.quadraticCurveTo(z + W / 2, top + 1.7, z, top + 2.6); h.quadraticCurveTo(z - W / 2, top + 1.7, z - W / 2, top); h.closePath(); sh.holes.push(h); }
       const q = new T.ExtrudeGeometry(sh, { depth: .9, bevelEnabled: false }); { const u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) / 5.5, u.getY(i) / 5.5); } q.rotateY(-Math.PI / 2); block.push(one(q, wall, s > 0 ? WX + .9 : -WX, 0, 0, s < 0)); }
     for (const [z, c] of [[Z0, 1], [Z1, 1]]) one(tile(new T.PlaneGeometry(WX * 2, HIGH), 8, 3), wall, 0, HIGH / 2, z);
-    // what is left of the glass: leading, a few dull panes; beyond it a pale sky
+    // old coloured glass in its leading; beyond it a pale sky
+    this.glass = new Glass(this.G, [-1, 1].flatMap(s => bays.map(z => [s, z])), { x: WX, sill, top, W });
     const lead = new T.MeshStandardMaterial({ color: 0x14120f, roughness: .7 }), bars = []; for (const s of [1, -1]) for (const z of bays) { bars.push(o => { o.position.set(s * (WX + .45), (sill + top + 2.4) / 2, z); o.scale.set(.07, top + 2.4 - sill, .07); }); for (let k = 0; k < 5; k++) bars.push(o => { o.position.set(s * (WX + .45), sill + 1.4 * k + .7, z); o.scale.set(.06, .06, W); }); } many(new T.BoxGeometry(1, 1, 1), lead, bars, true);
-    const sky = new T.ShaderMaterial({ side: T.DoubleSide, fog: false, uniforms: {}, vertexShader: 'varying float h; void main(){ h=position.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying float h; void main(){ gl_FragColor=vec4(mix(vec3(.86,.70,.47),vec3(.55,.55,.56),smoothstep(-5.,6.,h)),1.);\n#include <colorspace_fragment>\n}' }); for (const s of [1, -1]) { const m = one(new T.PlaneGeometry(Z1 - Z0 + 30, 26).rotateY(Math.PI / 2), sky, s * (WX + 7), 8, 0); m.receiveShadow = false; }
+    this.flare = { value: 0 }; const sky = new T.ShaderMaterial({ side: T.DoubleSide, fog: false, uniforms: { fl: this.flare }, vertexShader: 'varying float h; void main(){ h=position.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying float h; uniform float fl; void main(){ gl_FragColor=vec4(mix(mix(vec3(.86,.70,.47),vec3(.55,.55,.56),smoothstep(-5.,6.,h)),vec3(.8,.93,1.)*1.3,fl),1.);\n#include <colorspace_fragment>\n}' }); for (const s of [1, -1]) { const m = one(new T.PlaneGeometry(Z1 - Z0 + 30, 26).rotateY(Math.PI / 2), sky, s * (WX + 7), 8, 0); m.receiveShadow = false; }
     // two rows of columns, ribs springing across from them into the dark
     const rows = [-22, -13.6, 13.6, 22].flatMap(z => [1, -1].map(s => [s * (Math.abs(z) < 15 ? CX : 17.2), z])).concat([1, -1].map(s => [s * 20.4, -4.6]), [1, -1].map(s => [s * 20.4, 4.6])); const prof = [[1.35, 0], [1.35, .5], [1.12, .62], [1.18, .8], [.98, 1.0], [.86, 1.25], [.8, 7], [.77, 12], [.9, 12.2], [.86, 12.4], [1.25, 13.1], [1.4, 13.2], [1.4, 13.6]], cg = new T.LatheGeometry(prof.map(p => new T.Vector2(...p)), 28); { const p = cg.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 1.2 && y < 12.1) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 - .045 * (1 + Math.cos(a * 14)); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } } cg.computeVertexNormals(); }
     const col = pale.clone(); many(tile(cg, 4, 6), col, rows.map(([x, z]) => o => o.position.set(x, STEP, z)), true);
@@ -96,6 +98,6 @@ export class Hall {
   get walls() { return [WX - .4, Z0 + .4, RIM + 1.4]; } // x, back, and the front as far as the steps of the throne
   // k: how far the hall has turned to the dead kings' light. The flames burn pale, the sun fails
   chill(k) { if (k === this.cool) return; this.cool = k; this.fu.cold.value = k; for (const l of this.lamps) l.color.setRGB(lerp(1, .42, k), lerp(.32, .78, k), lerp(.065, 1, k)); if (!this.G.visible) return; const A = this.arena; A.sun.intensity = 13 * (1 - .62 * k); A.sun.color.setHex(0xffd193).lerp(PALE, k); A.hemi.intensity = 1.75 * (1 + .45 * k); A.rim.intensity = 1.9 * (1 + .5 * k); }
-  step() { }
+  step(h) { this.glass.update(h, (x, z) => Math.hypot(x, z) < RIM ? 0 : STEP); this.flare.value *= Math.exp(-7 * h); }
   update(dt) { this.t += dt; this.fu.t.value = this.t; this.sway.value = this.t; this.lamps.forEach((l, i) => { l.intensity = 30 * (.9 + .1 * Math.sin(this.t * 7.3 + i * 2) * Math.sin(this.t * 4.1 + i)); }); wind.gust = lerp(wind.gust, .1, 1 - Math.exp(-2 * dt)); wind.uni.w.value.set(.08, 0, .04); const p = this.mg.attributes.position; this.motes.forEach((m, i) => { let y = p.getY(i) - m.v * dt; if (y < .05) y = 9; p.setXYZ(i, p.getX(i) + Math.sin(this.t * .3 + m.a) * .1 * dt, y, p.getZ(i) + Math.cos(this.t * .25 + m.a) * .1 * dt); }); p.needsUpdate = true; }
 }

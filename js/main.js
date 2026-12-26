@@ -9,6 +9,7 @@ import { Crypt } from './crypt.js';
 import { Orrun } from './orrun.js';
 import { Hall } from './hall.js';
 import { Doom } from './doom.js';
+import { Reaping } from './reaping.js';
 import { audio, music, sfx } from './audio.js';
 import { Pack } from './hyena.js';
 import { Vents } from './vents.js';
@@ -172,7 +173,7 @@ function arm(on) { g.armed = on; $('armed').textContent = $('armbtn').lastChild.
 function pause() { g.mode = 'pause'; show('pause'); input.keys.clear(); input.mouse = {}; if (document.pointerLockElement) document.exitPointerLock(); audio.suspend(true); $('resume').focus(); }
 function resume() { g.mode = 'play'; show(null); audio.suspend(false); document.activeElement?.blur(); lockPointer(); }
 function end(won) { g.mode = won ? 'won' : 'dead'; g.endT = 0; tune(1.2); const ms = g.killMs; const pc = Math.ceil(B.hp / B.hpMax * 100); setTimeout(() => { if (g.mode !== (won ? 'won' : 'dead')) return; won ? sfx.win() : sfx.lose(); $('endh').textContent = won ? B.epitaph : 'You died'; $('end').className = won ? 'screen won' : 'screen'; $('endp').textContent = won ? `${B.short} fell in ${clock(ms)}` : `${B.short} had ${pc}% health left.`; const first = won && B === skarn && !g.practice; if (first && !g.test) { store.set('beaten', true); wayOpen(); } $('nextboss').hidden = !first; show('end'); if (document.pointerLockElement) { hadLock = false; document.exitPointerLock(); } $('again').focus({ preventScroll: true }); won && B === skarn ? offerScore(ms) : $('score').hidden = true; }, won ? 50 : 3400); } // a loss first shows Skarn's howl and the pack at the body
-g.onDeath = () => end(false); g.onWin = () => { g.killMs = Math.round(g.clock * 1000); if (B !== skarn && g.who !== 'veyra') { g.mode = 'fall'; tune(2.5); return; } g.mode = 'cut'; tune(2.5); input.buf = null; input.mouse = {}; g.cut = new (B === skarn ? Cutscene : Doom)(g, () => { g.fromCut = true; end(true); }); };
+g.onDeath = () => end(false); g.onWin = () => { g.killMs = Math.round(g.clock * 1000); g.mode = 'cut'; tune(2.5); input.buf = null; input.mouse = {}; g.cut = new (B === skarn ? Cutscene : g.who === 'veyra' ? Doom : Reaping)(g, () => { g.fromCut = true; end(true); }); };
 $('go').onclick = () => { g.practice = false; face('skarn'); start(); }; $('goprac').onclick = () => { g.practice = true; face('skarn'); start(); }; $('goveyra').onclick = $('nextboss').onclick = () => { g.practice = false; face('veyra'); start(); }; $('goveyraprac').onclick = () => { g.practice = true; face('veyra'); start(); }; $('goorrun').onclick = () => { g.practice = false; face('orrun'); start(); }; $('goorrunprac').onclick = () => { g.practice = true; face('orrun'); start(); }; g.onFallen = () => end(true); $('resume').onclick = resume; $('armbtn').onclick = () => arm(!g.armed); $('again').onclick = start; $('restart').onclick = start; $('quit').onclick = $('totitle').onclick = () => { g.mode = 'title'; g.cut?.dispose(); g.cut = null; P.reset(); B.reset(); g.pack.reset(); g.vents.reset(); g.storm.reset(); g.fx.clear(); g.fx.wash(); audio.suspend(false); show('title'); };
 for (const k of ['sens', 'vol', 'shake']) { const el = $(k); el.value = opt[k]; el.oninput = () => { opt[k] = +el.value; store.set(k, opt[k]); if (k === 'vol') audio.volume(opt.vol); }; }
 
