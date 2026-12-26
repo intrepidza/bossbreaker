@@ -79,5 +79,5 @@ export function sculptSkull() {
   put(g, merge(teeth(-1, -.0645, .0268, .0278, .0515, 1, [-4], [2])), enamel);
   const L = [[.0585, -.022, -.006], [.0575, -.045, -.004], [.0525, -.07, .004], [.044, -.0835, .024], [.0315, -.0905, .049], [.0155, -.095, .068], [0, -.0965, .0735]], all = [...L, ...L.slice(0, -1).reverse().map(([x, y, z]) => [-x, y, z])];
   put(jaw, sweep(all, u => { const k = abs(u - .5) * 2, ram = clamp((k - .5) / .25), chin = exp(-((k / .13) ** 2)); return [mix(.0118, .0145, ram) * (1 - .45 * clamp((k - .9) / .1)) + chin * .0026, .0056 - ram * .0018 + chin * .0024]; }, 190, 26), bone); put(jaw, merge(teeth(1, -.0855, .0245, .0262, .046, 2, [1, -5], [-3])), enamel);
-  jaw.position.set(0, -.022, -.006); jaw.children.forEach(m => m.geometry.translate(0, .022, .006)); jaw.rotation.x = .12; g.add(jaw); return g; // hangs slightly open
+  jaw.position.set(0, -.022, -.006); jaw.children.forEach(m => m.geometry.translate(0, .022, .006)); jaw.rotation.x = .12; g.add(jaw); g.userData.jaw = jaw; return g; // hangs slightly open
 }

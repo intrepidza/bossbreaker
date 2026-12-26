@@ -1,14 +1,15 @@
 // Effects are synthesised, apart from the recordings listed in BANK. Music: audio/title.mp3 and audio/fight.mp3.
+import { kingVoice } from './kingvoice.js';
 let gale, pour, ac, out, noiseBuf, vol = .7;
 export const audio = {
   init() {
     if (ac) { ac.resume(); return; }
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
     const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5;
-    out = ac.createGain(); out.gain.value = vol; out.connect(comp); comp.connect(ac.destination);
+    out = ac.createGain(); out.gain.value = vol; out.connect(comp); const lim = ac.createDynamicsCompressor(), trim = ac.createGain(); lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .09; trim.gain.value = .88; comp.connect(lim); lim.connect(trim); trim.connect(ac.destination); // a wall for the loudest moments, so many sounds at once never crackle; trim undoes the lift it adds
     noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    wind(); downpour(); audio.ready = loadBank();
+    wind(); downpour(); audio.ready = loadBank(); audio.ready.then(learn);
   },
   volume(v) { vol = v; if (out) out.gain.value = v; if (master) master.gain.value = v; },
   wind(k) { if (gale) { gale.g.gain.setTargetAtTime(.018 + k * .042, ac.currentTime, .25); gale.f.frequency.setTargetAtTime(300 + k * 330, ac.currentTime, .3); } },
@@ -42,6 +43,20 @@ export const music = {
   stop(fade = 1.6) {
     if (!on) return; const { fader, playing } = on, t = ac.currentTime, g = fader.gain, v = g.value; on = null; g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.linearRampToValueAtTime(0, t + fade); for (const s of playing) s.stop(t + fade + .05);
   },
+};
+// ---------- spoken lines ----------
+// audio/sfx/orrun_intro.mp3 is one plain voice; kingvoice.js makes a king of it once, when the game has loaded
+let line = null, said = null;
+async function learn() { try { const q = await fetch('audio/sfx/orrun_intro.mp3'); if (q.ok) line = await kingVoice(await ac.decodeAudioData(await q.arrayBuffer())); } catch { /* he only growls */ } }
+export const speech = {
+  get ready() { return !!line; },
+  // starts the line, with the music held down under it. mouth(): how far open his jaw is now; t: ask about a given moment instead
+  say(k = .8) {
+    if (!ac || !line) return null; speech.hush(.05); const s = ac.createBufferSource(), g = ac.createGain(), t0 = ac.currentTime, L = line; s.buffer = L; g.gain.value = k; s.connect(g); g.connect(out); s.start(); const me = said = { s, g }; if (master) { master.gain.setTargetAtTime(vol * .45, t0, .12); }
+    s.onended = () => { if (said === me) { said = null; if (master) master.gain.setTargetAtTime(vol, ac.currentTime, .4); } };
+    return { spoken: L.spoken, mouth: t => L.mouth[Math.round(Math.max(0, t ?? ac.currentTime - t0 - (ac.outputLatency || .02)) * 60)] || 0, now: () => ac.currentTime - t0 };
+  },
+  hush(fade = .3) { if (!said) return; const { s, g } = said, t = ac.currentTime; said = null; g.gain.setTargetAtTime(0, t, fade / 3); s.stop(t + fade); if (master) master.gain.setTargetAtTime(vol, t, .3); },
 };
 const r = (a, b) => a + Math.random() * (b - a);
 // ---------- recordings ----------
@@ -88,9 +103,9 @@ const BANK = {
   // Mother Veyra's
   toll: { n: 4, at: .5, max: 4.5, db: -13, ext: 'mp3' },
   bellSlam: { n: 4, at: .3, max: 2.6, db: -11, ext: 'mp3' },
-  chain: { n: 4, at: .22, max: 1.3, db: -11, ext: 'mp3' },
-  shatter: { n: 4, at: .3, max: 1.4, db: -12, ext: 'mp3' },
+  bellCrash: { n: 4, at: .45, max: 1.5, db: -7, top: 1.5, ext: 'mp3' },
   hands: { n: 4, at: .2, max: 1.4, db: -15, ext: 'mp3' },
+  bone: { n: 4, at: .4, max: .8, db: -14, ext: 'mp3' }, chop: { n: 4, at: .4, max: .6, db: -14, ext: 'mp3' },
 };
 let throat = null;
 const loadBank = () => Promise.all(Object.entries(BANK).flatMap(([name, B]) => { B.takes = []; return Array.from({ length: B.n }, async (_, i) => { try { const q = await fetch(`audio/sfx/${name}${B.plain ? '' : i + 1}.${B.ext || 'wav'}`); if (!q.ok) return; const d = await ac.decodeAudioData(await q.arrayBuffer()); B.takes.push(measure(B.loop ? recut(d) : d, B)); } catch { /* the synth stands in */ } }); }));
@@ -171,13 +186,13 @@ export const sfx = {
   // Mother Veyra's bell: cracked bronze, so the partials sit slightly wrong against each other and beat
   // her bell coming down in the water; k: loudness
   bellSlam: (k = 1) => { if (rec('bellSlam', k)) return; sfx.slam(); sfx.knell(.62, .9 * k); },
-  chain: (k = 1, p = 1) => { if (rec('chain', k, p)) return; sfx.heavySwing(); sfx.gale(); },
   // a smaller bell answering: the same strike, fewer voices, soon gone
   chime: (p = 1, k = 1) => { const f = 92 * p; for (const [m, v, d] of [[1, .4, 1.5], [1.183, .26, 1.1], [2, .28, .8], [3.01, .14, .4]]) tone('sine', f * m, f * m * .997, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .2 * k, .002, .1); },
   // p: pitch, k: loudness. One recorded bell plays every size of bell; quiet ones are cut short, since many of those sound together
   knell: (p = 1, k = 1) => { if (rec('toll', k, Math.min(2.2, Math.max(.6, p)), k > .75 ? 9 : 1.7)) return; const f = 92 * p; for (const [m, v, d] of [[.5, .34, 3.4], [1, .4, 3], [1.012, .22, 2.6], [1.183, .3, 2.2], [1.506, .2, 1.8], [2, .3, 1.5], [2.03, .16, 1.2], [2.514, .15, 1], [3.01, .12, .7], [4.17, .09, .45], [5.43, .06, .3]]) tone('sine', f * m, f * m * .997, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .26 * k, .002, .14); noise('bandpass', 520 * p, 480, 9, .3 * k, .004, .5); },
   // a falling bell bursting: a hard crack, a bright broken clang, pieces scattering, water
-  shatter: (p = 1, k = 1) => { if (rec('shatter', k, p)) return; noise('lowpass', 3200, 120, .8, .75 * k, .002, .3); for (const [m, d] of [[1, .7], [1.34, .5], [1.91, .4], [2.63, .3], [3.7, .22]]) tone('triangle', 330 * p * m, 322 * p * m, .13 * k / Math.sqrt(m), .002, d); noise('highpass', 5200, 2600, .8, .3 * k, .002, .22, .03); for (let i = 0; i < 4; i++) tone('sine', r(1500, 3800), r(1400, 3500), .035 * k, .002, .12, r(.08, .5)); tone('sine', 90, 34, .55 * k, .003, .3); },
+  shatter: (p = 1, k = 1) => { if (rec('bellCrash', .62 * k, p * .92)) { // three layers: the crash, a real bell ringing as it breaks, and a cracked clang on the instant it lands, over a hard knock of stone
+      rec('toll', 1.15 * k, 1.62 * p, 1.05); for (const [m, d] of [[1, .8], [1.34, .55], [1.91, .42], [2.63, .3], [3.7, .2]]) tone('triangle', 345 * p * m, 338 * p * m, .2 * k / Math.sqrt(m), .002, d); noise('lowpass', 1900, 90, .8, .45 * k, .001, .16); tone('sine', 105, 36, .6 * k, .002, .26); return; } noise('lowpass', 3200, 120, .8, .75 * k, .002, .3); for (const [m, d] of [[1, .7], [1.34, .5], [1.91, .4], [2.63, .3], [3.7, .22]]) tone('triangle', 330 * p * m, 322 * p * m, .13 * k / Math.sqrt(m), .002, d); noise('highpass', 5200, 2600, .8, .3 * k, .002, .22, .03); for (let i = 0; i < 4; i++) tone('sine', r(1500, 3800), r(1400, 3500), .035 * k, .002, .12, r(.08, .5)); tone('sine', 90, 34, .55 * k, .003, .3); },
   thunder: () => { if (rec('thunder')) return; noise('highpass', 6500, 1800, .7, .8, .001, .12); noise('bandpass', 2400, 300, .8, .9, .002, .35); noise('lowpass', 700, 50, .7, 1, .01, 1.7, .05); tone('sine', 72, 26, .9, .004, 1.2); tone('sawtooth', 118, 122, .07, .05, .9, .1); },
   thunderFar: v => { noise('lowpass', 240, 60, .7, .42 * v, .25, 2.4); noise('lowpass', 420, 90, .8, .2 * v, .05, .9, .35); tone('sine', 48, 30, .22 * v, .3, 1.8); },
   boom: () => { tone('sine', 130, 18, 1, .002, 2.2); noise('lowpass', 5000, 50, .7, 1, .001, 1.9); noise('bandpass', 900, 180, .8, .8, .01, 1.2, .06); tone('sine', 2100, 1900, .06, .05, 2.4, .1); },
@@ -223,9 +238,16 @@ export const sfx = {
     const m = .5 + .55 * meat, c = 1.15 - .55 * meat; /* always both */ rec('flesh', (big ? 1.15 : .85) * m, big ? .86 : .98) || sfx.thump(big); rec('splat', (big ? 1.1 : .8) * m, big ? .9 : 1.04);
     rec('block', (big ? 1.7 : 1.3) * c, big ? .72 : .9); metal((big ? .13 : .085) * c, big ? .8 : .45, r(big ? 170 : 250, big ? 240 : 360)); metal(.03 * c, .2, r(950, 1500)); noise('highpass', 5600, 3000, .7, .15 * c, .001, .05); if (big) noise('bandpass', 2300, 1400, 6, .1 * c, .01, .35, .05); // plates settling
   },
+  // a blade on Mother Veyra: steel into dry bone, with only a little of the wet. on 'bell': the bell on her neck takes it and rings; 'cloth': the skirt, where most blows land: still bone, with a thump of wet cloth over it
+  bone: (big, on = 'bone') => {
+    const k = (big ? 1.4 : 1.15) * (on === 'bell' ? .5 : 1); rec('bone', k, big ? .86 : 1.04) || sfx.clack(); rec('chop', (on === 'bell' ? .3 : .85) * k, big ? .82 : 1) || rec('clack', .6 * k, big ? .8 : .98); /* an axe going into dry wood: the splitting crack of the bone */ metal(.05 * k, .16, r(1100, 1700)); if (on !== 'bell') rec('flesh', on === 'cloth' ? .42 : .25, big ? .9 : 1.05);
+    if (on === 'bell') { rec('toll', big ? .9 : .6, r(1.25, 1.4), big ? 1.6 : 1.1); rec('block', big ? 1.1 : .8, .85); metal(.1, .5, r(430, 520)); }
+  },
   // Orrun: a drowned, regal groan, and plate settling with each step
   king: (k = 1) => { voice(88, 118, 62, .62 * k, 1.5, 8, 520); voice(59, 74, 44, .4 * k, 1.7, 13, 330); noise('bandpass', 900, 380, 1.4, .1 * k, .3, 1.1); },
   plate: v => { rec('bigStep', v * .7); noise('bandpass', r(2600, 3600), 1900, 5, .1 * v, .002, .07); noise('bandpass', r(4200, 5600), 3000, 7, .05 * v, .002, .05, .04); },
+  // the dead in him. Drawn in: a rising breath with voices in it. Let out: a rush of air and a crowd of wails
+  souls: out => { if (!out) { noise('bandpass', 300, 1500, 2.4, .34, .5, .12); for (let i = 0; i < 3; i++) voice(r(150, 210), r(240, 330), r(330, 420), .07, .6, r(5, 8), r(700, 1100)); return; } noise('lowpass', 2600, 120, .7, .9, .004, .9); noise('bandpass', 1500, 340, 1.3, .5, .03, 1.3); tone('sine', 92, 28, .8, .004, .9); for (let i = 0; i < 7; i++) voice(r(230, 360), r(420, 720), r(150, 240), r(.1, .19), r(.9, 1.7), r(5, 9), r(800, 1700)); },
   gather: () => { tone('sine', 220, 660, .09, .42, .2); noise('bandpass', 900, 2600, 2, .1, .46, .16); },
   lunge: () => { noise('bandpass', 700, 3200, 1.3, .42, .07, .3); noise('highpass', 6500, 3800, .8, .1, .05, .55); [1319, 1760, 2637].forEach((f, i) => tone('sine', f, f * .985, .045, .01, .5, .03 + i * .045)); tone('sine', 120, 62, .3, .01, .22); },
   crit: () => { if (rec('crit')) return; metal(.2, .5, 980); noise('highpass', 4200, 1500, .8, .6, .001, .16); tone('sine', 210, 48, .8, .002, .3); },

@@ -57,6 +57,8 @@ export const CLIPS = {
     [.4, { hy: -.42, hw: 0, hp: .5, cp: .45, np: .1, rx: 0, ry: .6, rz: .62, by: -.4, bz: .92 }], [.7, {}], [1.08, { _: 1 }]] },
   stunned: { cancel: 2, dur: 2, keys: [[0, { _: 1 }], [.12, { hy: -.1, hz: -.12, hw: 0, hp: -.22, cp: -.3, np: -.35, rx: -.66, ry: 1.3, rz: -.05, lx: .66, ly: 1.3, lz: -.05, sx: 1, sz: .3 }], [.45, { hy: -.24, hz: 0, hp: .25, cp: .38, np: .75, rx: -.42, ry: .74, rz: .22, bx: -.1, by: -.75, bz: .7, lx: .4, ly: .8, lz: .2, sx: .8, sy: -.4, sz: .6 }], [1.75, {}], [2, { _: 1 }]] },
   impale: { cancel: 99, dur: 99, keys: [[0, { _: 1 }], [.16, { hy: -.18, hw: -.75, hp: .12, cp: 0, cw: -.6, rx: -.42, ry: 1.12, rz: -.42, bx: .06, by: .1, bz: 1, lx: .16, ly: 1.3, lz: .5 }], [.3, { hy: -.26, hw: .15, hp: .38, cp: .15, cw: .5, rx: -.02, ry: 1.28, rz: .84, bx: 0, by: .12, bz: 1, lx: .3, ly: 1.15, lz: .3 }], [.5, { hy: -.3, hp: .42, ry: 1.3, by: .16 }]] },
+  // winds right back and hurls the sword up over his head; it leaves his hand at .6 (doom.js)
+  lob: { cancel: 99, dur: 99, keys: [[0, { _: 1 }], [.32, { hy: -.24, hw: -.85, hp: -.05, cw: -.8, cp: -.22, np: -.5, rx: -.5, ry: 1.1, rz: -.52, bx: -.15, by: -.35, bz: -.95, lx: .28, ly: 1.62, lz: .42, sx: .3, sy: .5 }], [.48, { hy: -.28, cw: -.88 }], [.62, { hy: .04, hw: .3, hp: .12, cw: .55, cp: -.12, np: -.6, rx: -.12, ry: 1.98, rz: .4, bx: 0, by: .9, bz: .45, lx: .5, ly: 1.05, lz: -.1 }], [.85, { hy: -.1, hp: .25, rx: .1, ry: 1.5, rz: .6 }], [1.5, { hy: -.05, hw: -.1, hp: 0, cw: 0, cp: -.12, np: -.6, rx: -.36, ry: .95, rz: .12, lx: .36, ly: 1.0, lz: .2 }], [3.2, {}], [3.5, { hy: -.3, hp: .3, cp: .25, np: .1, lx: .05, ly: 1.45, lz: .42, sx: .02, sz: 1 }], [5.2, {}], [5.9, { _: 1 }]] },
   brace: { cancel: 99, dur: 99, keys: [[0, { _: 1 }], [.1, { hy: -.34, hw: -.4, hp: .3, cp: .3, np: .45, lx: .02, ly: 1.42, lz: .42, sx: .02, sy: .12, sz: 1, rx: -.42, ry: .95, rz: -.05 }], [1, { hy: -.28 }]] },
   snared: { cancel: 99, dur: 99, keys: [[0, { _: 1 }], [.12, { hy: -.2, hp: .3, cp: .3, np: .45, rx: -.5, ry: 1.0, rz: .3, bx: -.2, by: -.6, bz: .7, lx: .42, ly: 1.05, lz: .3, sx: .6, sy: -.3, sz: .7 }]] }, // dead hands round his legs
   held: { cancel: 99, dur: 99, keys: [[0, { _: 1 }], [.15, { hw: 0, hp: -.1, cp: -.15, np: -.35, rx: -.3, ry: 1.42, rz: .3, bx: -.6, by: -.6, bz: .3, lx: .3, ly: 1.4, lz: .3, sx: 1, sz: .2, fw: 1, flx: .13, fly: .12, flz: .1, frx: -.13, fry: .05, frz: -.12 }]] },
@@ -245,6 +247,7 @@ export class Player {
   // each impact of the throw: two hard bounces, then the body keeps rolling along the ground
   slam() {
     const g = this.g, fx = g.fx, n = this.bounces++, k = [1, .75, .55][Math.min(n, 2)], x = this.pos.x, z = this.pos.z, chest = this.rig.chest.getWorldPosition(V());
+    if (this.gentle) { fx.dust(x, z, 18 * k | 0, 4 * k, .6, .45); g.shake(.6 * k); sfx.thud(.8 * k); sfx.plate(.7 * k); this.vel.multiplyScalar(.76); if (!n) { this.vy = 2.6; this.airborne = true; } return; }
     fx.dust(x, z, 26 * k | 0, 5 * k, .75, .5); if (n < 2) fx.rocks(x, z, 9 * k | 0, 4.5); fx.blood(chest, V(this.vel.x, 4, this.vel.z).normalize(), 40 * k | 0); g.shake(1.05 * k); g.stop(.1 * k); sfx.thud(k); this.dent(chest, V(0, 1, 0), .4 * k, n === 0);
     this.vel.multiplyScalar(.76); if (n < 2) { this.vy = [4.3, 3][n]; this.airborne = true; }
     if (n === 0) { sfx.hurt(); g.hurtFlash(); const v = this.vel.clone(); if (this.hurtHp(14)) { this.push.copy(v).multiplyScalar(.6); this.vel.set(0, 0, 0); } }
@@ -255,7 +258,7 @@ export class Player {
     if (this.airborne || !this.bounces) { this.turns = turns; return; }
     this.vel.multiplyScalar(Math.exp(-1.7 * h)); if (this.vel.length() < 2.4) this.vel.setLength(2.4); // roll on until it can settle on its back
     this.dustT -= h; if (this.dustT < 0) { this.dustT = .045; this.g.fx.dust(this.pos.x, this.pos.z, 3, 1.8, .5, .4); }
-    if (turns !== this.turns) { this.turns = turns; sfx.thud(.4); this.g.shake(.22); this.g.fx.splats.add(this.pos.x, this.pos.z, rnd(.4, .8)); }
+    if (turns !== this.turns) { this.turns = turns; sfx.thud(.4); this.g.shake(.22); if (!this.gentle) this.g.fx.splats.add(this.pos.x, this.pos.z, rnd(.4, .8)); }
     if (v < 3.6 && Math.abs(wrap(this.spin + 1.35)) < .3) { const s = this.vel.clone(); this.act('knock', .12); this.t = .34; this.inv = 1.35; this.push.copy(s); this.vel.set(0, 0, 0); }
   }
   airLegs(h) {
@@ -285,7 +288,7 @@ export class Player {
   // ---- grabbed by the boss ----
   seize() { this.vel.set(0, 0, 0); this.push.set(0, 0, 0); this.airborne = false; this.blocking = false; this.act('held', .1); }
   carry(x, y, z, yaw) { this.pos.set(x, Math.max(0, y), z); this.rig.yaw = turn(this.rig.yaw, yaw, .25); }
-  hurl(vx, vy, vz) { this.act('thrown', .06); this.bounces = this.spin = this.curl = this.turns = this.dustT = 0; this.vel.set(vx, 0, vz); this.vy = vy; this.airborne = true; this.rig.yaw = Math.atan2(-vx, -vz); }
+  hurl(vx, vy, vz, gentle = false) { this.act('thrown', .06); this.gentle = gentle; /* thrown clear, not hurt by it */ this.bounces = this.spin = this.curl = this.turns = this.dustT = 0; this.vel.set(vx, 0, vz); this.vy = vy; this.airborne = true; this.rig.yaw = Math.atan2(-vx, -vz); }
   // slammed into a spiked pillar; pinned for a moment, then slides off
   impale(pillar, dmg) {
     const g = this.g, out = V(-Math.cos(pillar.a), .25, -Math.sin(pillar.a)), r = 15.72; this.pos.x = -out.x * r; this.pos.z = -out.z * r; this.vel.set(0, 0, 0); this.push.set(0, 0, 0); this.airborne = false; this.vy = 0; this.rig.yaw = Math.atan2(out.x, out.z);
@@ -389,7 +392,7 @@ export class Player {
     // hits are judged as if both stood on level ground, however deep in a crater either is
     this.g.pack.strike(hp1, hp2, this.cutPups, V(Math.sin(this.rig.yaw), 0, Math.cos(this.rig.yaw)), dmg, this.state === 'cyclone' ? .8 : .42, this.rig.sink); if (this.hitDone) return; { const lift = this.rig.sink - this.g.boss.rig.sink; hp1.y += lift; hp2.y += lift; }
     const B = this.g.boss; if (!B.alive) return;
-    const past = by ? .5 : this.state === 'dash' ? (B.rig.S - 1) * .7 : 0; // enraged he stands taller and wider than the low stab expects // sliding by: the blade is held out to his side
+    const past = by ? .5 : this.state === 'riposte' ? 1.3 /* it was earned: it lands, however slim he is */ : this.state === 'dash' ? (B.rig.S - 1) * .7 : 0; // enraged he stands taller and wider than the low stab expects // sliding by: the blade is held out to his side
     for (const [o1, v1, o2, v2, r] of B.caps) {
       a.copy(v1).applyMatrix4(o1.matrixWorld); b.copy(v2).applyMatrix4(o2.matrixWorld);
       const gap = segDist(hp1, hp2, a, b, pt); if (gap < r * B.rig.S + .1 + past) {
