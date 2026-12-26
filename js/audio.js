@@ -1,12 +1,12 @@
-// Effects are synthesised, apart from the recordings listed in BANK. Music: audio/title.mp3 and audio/fight.mp3.
+// Effects are synthesised, apart from the recordings listed in BANK. Music: title.mp3, fight.mp3 (Skarn), veyra_fight.mp3 and orrun_fight.mp3 in audio/.
 import { kingVoice } from './kingvoice.js';
-let gale, pour, ac, out, noiseBuf, vol = .7;
+let gale, pour, last, ac, out, noiseBuf, vol = .7;
 export const audio = {
   init() {
     if (ac) { ac.resume(); return; }
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
     const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5;
-    out = ac.createGain(); out.gain.value = vol; out.connect(comp); const lim = ac.createDynamicsCompressor(), trim = ac.createGain(); lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .09; trim.gain.value = .88; comp.connect(lim); lim.connect(trim); trim.connect(ac.destination); // a wall for the loudest moments, so many sounds at once never crackle; trim undoes the lift it adds
+    out = ac.createGain(); out.gain.value = vol; out.connect(comp); const lim = ac.createDynamicsCompressor(), trim = ac.createGain(); lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .09; trim.gain.value = .88; comp.connect(lim); lim.connect(trim); last = ac.createDynamicsCompressor(); last.threshold.value = -2; last.knee.value = 0; last.ratio.value = 20; last.attack.value = .001; last.release.value = .12; last.connect(ac.destination); trim.connect(last); /* and one more where the music joins in: together they must not overload either */ // a wall for the loudest moments, so many sounds at once never crackle; trim undoes the lift it adds
     noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     wind(); downpour(); audio.ready = loadBank(); audio.ready.then(learn);
@@ -22,6 +22,8 @@ export const audio = {
 const TRACKS = {
   title: { url: 'audio/title.mp3', level: .6, lead: .1, overlap: 1.3, rise: 1 },
   fight: { url: 'audio/fight.mp3', level: .35, lead: .5, overlap: 4.7, rise: .5 },
+  veyra: { url: 'audio/veyra_fight.mp3', level: .57, lead: 0, overlap: 8.2, rise: .1 }, // her opening is loud from the first instant
+  orrun: { url: 'audio/orrun_fight.mp3', level: .65, lead: .2, overlap: 8.2, rise: .5 }, // these two are louder than Skarn's on purpose
 };
 let master, on = null; // on: what is playing now
 const fetchTrack = T => T.loading ||= fetch(T.url).then(q => { if (!q.ok) throw 0; return q.arrayBuffer(); }).then(b => ac.decodeAudioData(b)).catch(e => { T.loading = null; throw e; });
@@ -33,9 +35,11 @@ setInterval(cue, 1000);
 export const music = {
   get on() { return !!on?.playing.length && ac?.state === 'running'; },
   get track() { return on?.name ?? null; },
+  get fighting() { return !!on && on.name !== 'title'; },
+  fetch(name) { if (ac) fetchTrack(TRACKS[name]).catch(() => { }); }, // have it ready before it is wanted
   async play(name) {
     if (!ac || on?.name === name) return; music.stop(); const T = TRACKS[name], me = on = { name, T, fader: ac.createGain(), playing: [], next: 0, song: null };
-    if (!master) { master = ac.createGain(); master.gain.value = vol; master.connect(ac.destination); } me.fader.connect(master); me.fader.gain.setValueAtTime(0, ac.currentTime);
+    if (!master) { master = ac.createGain(); master.gain.value = vol; master.connect(last); } me.fader.connect(master); me.fader.gain.setValueAtTime(0, ac.currentTime);
     let song; try { song = await fetchTrack(T); } catch { if (on === me) on = null; return; } // no file: simply quiet
     if (name === 'title') fetchTrack(TRACKS.fight).catch(() => {}); // have it ready for the fight
     if (on !== me) return; me.song = song; me.fader.gain.setValueAtTime(0, ac.currentTime); me.fader.gain.linearRampToValueAtTime(T.level, ac.currentTime + T.rise); cue();
@@ -175,6 +179,7 @@ function wind() {
   l.connect(lg); lg.connect(f.frequency); s.connect(f); f.connect(g); g.connect(out); s.start(); l.start(); gale = { g, f };
 }
 const metal = (p, d, base) => [1, 1.51, 2.32, 3.17, 4.61].forEach((m, i) => tone(i ? 'sine' : 'triangle', base * m * r(.98, 1.02), base * m * .99, p / (1 + i * .5), .002, d / (1 + i * .4)));
+const BELLS = .5; // every bell of Mother Veyra's, together: they drowned everything else at 1
 export const sfx = {
   swing: (p = 1) => rec('swing', 1, p) || noise('bandpass', 500 * p, 2100 * p, 1.4, .32, .06, .14),
   heavySwing: () => { if (rec('heavySwing')) return; noise('bandpass', 260, 1300, 1.2, .5, .09, .2); },
@@ -189,13 +194,13 @@ export const sfx = {
   burst: () => { if (rec('burst')) return; noise('lowpass', 2400, 110, 1.2, 1, .002, .42); noise('bandpass', 1100, 260, 2.4, .7, .01, .4, .03); noise('bandpass', 1700, 500, 3, .35, .03, .5, .16); tone('sine', 150, 32, .9, .002, .34); },
   // Mother Veyra's bell: cracked bronze, so the partials sit slightly wrong against each other and beat
   // her bell coming down in the water; k: loudness
-  bellSlam: (k = 1) => { if (rec('bellSlam', k)) return; sfx.slam(); sfx.knell(.62, .9 * k); },
+  bellSlam: (k = 1) => { if (rec('bellSlam', k * BELLS)) return; sfx.slam(); sfx.knell(.62, .9 * k); },
   // a smaller bell answering: the same strike, fewer voices, soon gone
-  chime: (p = 1, k = 1) => { const f = 92 * p; for (const [m, v, d] of [[1, .4, 1.5], [1.183, .26, 1.1], [2, .28, .8], [3.01, .14, .4]]) tone('sine', f * m, f * m * .997, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .2 * k, .002, .1); },
+  chime: (p = 1, k = 1) => { k *= BELLS; const f = 92 * p; for (const [m, v, d] of [[1, .4, 1.5], [1.183, .26, 1.1], [2, .28, .8], [3.01, .14, .4]]) tone('sine', f * m, f * m * .997, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .2 * k, .002, .1); },
   // p: pitch, k: loudness. One recorded bell plays every size of bell; quiet ones are cut short, since many of those sound together
-  knell: (p = 1, k = 1) => { if (rec('toll', k, Math.min(2.2, Math.max(.6, p)), k > .75 ? 9 : 1.7)) return; const f = 92 * p; for (const [m, v, d] of [[.5, .34, 3.4], [1, .4, 3], [1.012, .22, 2.6], [1.183, .3, 2.2], [1.506, .2, 1.8], [2, .3, 1.5], [2.03, .16, 1.2], [2.514, .15, 1], [3.01, .12, .7], [4.17, .09, .45], [5.43, .06, .3]]) tone('sine', f * m, f * m * .997, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .26 * k, .002, .14); noise('bandpass', 520 * p, 480, 9, .3 * k, .004, .5); },
+  knell: (p = 1, k = 1) => { if (rec('toll', k * BELLS, Math.min(2.2, Math.max(.6, p)), k > .75 ? 9 : 1.7)) return; k *= BELLS; const f = 92 * p; for (const [m, v, d] of [[.5, .34, 3.4], [1, .4, 3], [1.012, .22, 2.6], [1.183, .3, 2.2], [1.506, .2, 1.8], [2, .3, 1.5], [2.03, .16, 1.2], [2.514, .15, 1], [3.01, .12, .7], [4.17, .09, .45], [5.43, .06, .3]]) tone('sine', f * m, f * m * .997, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .26 * k, .002, .14); noise('bandpass', 520 * p, 480, 9, .3 * k, .004, .5); },
   // a falling bell bursting: a hard crack, a bright broken clang, pieces scattering, water
-  shatter: (p = 1, k = 1) => { if (rec('bellCrash', .62 * k, p * .92)) { // three layers: the crash, a real bell ringing as it breaks, and a cracked clang on the instant it lands, over a hard knock of stone
+  shatter: (p = 1, k = 1) => { k *= BELLS * .7; /* the loudest were being squashed, so halving them takes more */ if (rec('bellCrash', .62 * k, p * .92)) { // three layers: the crash, a real bell ringing as it breaks, and a cracked clang on the instant it lands, over a hard knock of stone
       rec('toll', 1.15 * k, 1.62 * p, 1.05); for (const [m, d] of [[1, .8], [1.34, .55], [1.91, .42], [2.63, .3], [3.7, .2]]) tone('triangle', 345 * p * m, 338 * p * m, .2 * k / Math.sqrt(m), .002, d); noise('lowpass', 1900, 90, .8, .45 * k, .001, .16); tone('sine', 105, 36, .6 * k, .002, .26); return; } noise('lowpass', 3200, 120, .8, .75 * k, .002, .3); for (const [m, d] of [[1, .7], [1.34, .5], [1.91, .4], [2.63, .3], [3.7, .22]]) tone('triangle', 330 * p * m, 322 * p * m, .13 * k / Math.sqrt(m), .002, d); noise('highpass', 5200, 2600, .8, .3 * k, .002, .22, .03); for (let i = 0; i < 4; i++) tone('sine', r(1500, 3800), r(1400, 3500), .035 * k, .002, .12, r(.08, .5)); tone('sine', 90, 34, .55 * k, .003, .3); },
   thunder: () => { if (rec('thunder')) return; noise('highpass', 6500, 1800, .7, .8, .001, .12); noise('bandpass', 2400, 300, .8, .9, .002, .35); noise('lowpass', 700, 50, .7, 1, .01, 1.7, .05); tone('sine', 72, 26, .9, .004, 1.2); tone('sawtooth', 118, 122, .07, .05, .9, .1); },
   thunderFar: v => { noise('lowpass', 240, 60, .7, .42 * v, .25, 2.4); noise('lowpass', 420, 90, .8, .2 * v, .05, .9, .35); tone('sine', 48, 30, .22 * v, .3, 1.8); },
@@ -245,7 +250,7 @@ export const sfx = {
   // a blade on Mother Veyra: steel into dry bone, with only a little of the wet. on 'bell': the bell on her neck takes it and rings; 'cloth': the skirt, where most blows land: still bone, with a thump of wet cloth over it
   bone: (big, on = 'bone') => {
     const k = (big ? 1.4 : 1.15) * (on === 'bell' ? .5 : 1); rec('bone', k, big ? .86 : 1.04) || sfx.clack(); rec('chop', (on === 'bell' ? .3 : .85) * k, big ? .82 : 1) || rec('clack', .6 * k, big ? .8 : .98); /* an axe going into dry wood: the splitting crack of the bone */ metal(.05 * k, .16, r(1100, 1700)); if (on !== 'bell') rec('flesh', on === 'cloth' ? .42 : .25, big ? .9 : 1.05);
-    if (on === 'bell') { rec('toll', big ? .9 : .6, r(1.25, 1.4), big ? 1.6 : 1.1); rec('block', big ? 1.1 : .8, .85); metal(.1, .5, r(430, 520)); }
+    if (on === 'bell') { rec('toll', (big ? .9 : .6) * BELLS, r(1.25, 1.4), big ? 1.6 : 1.1); rec('block', big ? 1.1 : .8, .85); metal(.1, .5, r(430, 520)); }
   },
   // Orrun: a drowned, regal groan, and plate settling with each step
   king: (k = 1) => { if (rec('growlKing', Math.min(1.2, k), .92)) return; voice(88, 118, 62, .62 * k, 1.5, 8, 520); voice(59, 74, 44, .4 * k, 1.7, 13, 330); noise('bandpass', 900, 380, 1.4, .1 * k, .3, 1.1); },

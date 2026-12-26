@@ -135,7 +135,8 @@ function hud(dt) {
 }
 
 // ---------- flow ----------
-function tune(fade) { const want = !opt.music ? null : g.mode === 'title' ? 'title' : ['intro', 'play', 'pause'].includes(g.mode) && !g.practice ? 'fight' : null; want ? music.play(want) : music.stop(fade); } // the fight has its own track from Skarn's entrance until one of them falls; practice is quiet
+const SONG = { veyra: 'veyra', orrun: 'orrun' }; // Skarn has the first one, 'fight'
+function tune(fade) { const want = !opt.music ? null : g.mode === 'title' ? 'title' : ['intro', 'play', 'pause'].includes(g.mode) && !g.practice ? SONG[g.who] || 'fight' : null; want ? music.play(want) : music.stop(fade); } // each fight has its track from the boss's entrance until one of them falls ; practice is quiet
 // browsers keep a page silent until the first click or key press
 function wake(e) { if (g.mode !== 'title' || e?.target.closest?.('#go,#goprac,#music')) return; audio.init(); audio.volume(opt.vol); tune(); }
 for (const e of ['pointerdown', 'click', 'keydown']) addEventListener(e, wake, true);
@@ -165,7 +166,7 @@ function face(who) {
 }
 function start() {
   if (!g.place) face('skarn');
-  if (music.track === 'fight') music.stop(.4); // a restart begins the track afresh
+  if (music.fighting) music.stop(.4); { const next = SONG[NEXT[g.who]?.who]; if (next && !g.practice) music.fetch(next); } /* the next boss's music loads during this fight */ // a restart begins the track afresh
   audio.init(); audio.volume(opt.vol); g.cut?.dispose(); g.cut = null; g.intro?.hide(); g.intro = null; P.reset(); B.reset(); g.pack.reset(); g.vents.reset(); g.storm.reset(); g.fx.clear(); g.fx.wash(); PILLARS.forEach(p => p.clean()); g.dark = 0; Object.assign(g, { mode: 'play', lock: true, active: true, hitstop: 0, slowT: 0, trauma: 0, endT: 0, force: null, startT: g.time, clock: 0 }); input.buf = null; hpLag = 100; bLag = 1; dmgSum = 0; view.yaw = 0; view.pitch = .17; view.piv.set(0, 1.5, -8);
   // practice drops straight in, as do test runs and anyone who prefers less motion
   if (!g.practice && !g.test && !g.manual && !matchMedia('(prefers-reduced-motion: reduce)').matches) { g.mode = 'intro'; g.intro = new Intro(g, () => { g.intro = null; g.mode = 'play'; g.startT = g.time; input.buf = null; input.mouse = {}; show(null); }); }
@@ -231,7 +232,7 @@ function advance(dt) {
   g.intro?.update(dt); if (g.mode === 'play') g.clock += dt; // real fight time: pauses and the cutscene do not count
   let s = dt; if (g.hitstop > 0) { g.hitstop -= dt; s *= .04; } else if (g.slowT > 0) { g.slowT -= dt; s *= g.slowK; }
   try { g.cut?.update(dt); } catch (e) { console.error(e); g.cut.finish(); } /* whatever goes wrong in a death scene, the win still counts */ const n = Math.max(1, Math.ceil(s * 120)); for (let i = 0; i < n; i++) step(s / n);
-  if (g.mode === 'play' && !g.test) { const b0 = beat | 0; beat += dt * [4.2, 5.2, 6.6][B.phase - 1]; if ((beat | 0) !== b0) { const v = (B.phase >= 2 ? PAT2 : PAT)[(beat | 0) % 8]; if (v && music.track !== 'fight') sfx.drum(v * .55); /* the war drum only stands in when there is no fight music */ } }
+  if (g.mode === 'play' && !g.test) { const b0 = beat | 0; beat += dt * [4.2, 5.2, 6.6][B.phase - 1]; if ((beat | 0) !== b0) { const v = (B.phase >= 2 ? PAT2 : PAT)[(beat | 0) % 8]; if (v && !music.fighting) sfx.drum(v * .55); /* the war drum only stands in when there is no fight music */ } }
   P.trail.update(s); for (const t of B.trails) t.update(s); g.fx.update(s); updateFur(s); P.cape.draw(); P.draw(s); B.draw(s); g.storm.update(dt); g.rain.update(dt); g.fx.updateBolts(dt, cam);
   g.dark = Math.max(0, (g.dark || 0) - dt * 2.2); renderer.toneMappingExposure = 1.05 * (1 - .5 * g.dark); hitboxes(); // sky dims for the strike, no white flash
 }
