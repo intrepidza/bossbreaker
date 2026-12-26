@@ -230,7 +230,7 @@ function advance(dt) {
   if (set) { set.clear.value.copy(view.piv); set.update(dt); } else g.wind.update(dt);
   g.intro?.update(dt); if (g.mode === 'play') g.clock += dt; // real fight time: pauses and the cutscene do not count
   let s = dt; if (g.hitstop > 0) { g.hitstop -= dt; s *= .04; } else if (g.slowT > 0) { g.slowT -= dt; s *= g.slowK; }
-  g.cut?.update(dt); const n = Math.max(1, Math.ceil(s * 120)); for (let i = 0; i < n; i++) step(s / n);
+  try { g.cut?.update(dt); } catch (e) { console.error(e); g.cut.finish(); } /* whatever goes wrong in a death scene, the win still counts */ const n = Math.max(1, Math.ceil(s * 120)); for (let i = 0; i < n; i++) step(s / n);
   if (g.mode === 'play' && !g.test) { const b0 = beat | 0; beat += dt * [4.2, 5.2, 6.6][B.phase - 1]; if ((beat | 0) !== b0) { const v = (B.phase >= 2 ? PAT2 : PAT)[(beat | 0) % 8]; if (v && music.track !== 'fight') sfx.drum(v * .55); /* the war drum only stands in when there is no fight music */ } }
   P.trail.update(s); for (const t of B.trails) t.update(s); g.fx.update(s); updateFur(s); P.cape.draw(); P.draw(s); B.draw(s); g.storm.update(dt); g.rain.update(dt); g.fx.updateBolts(dt, cam);
   g.dark = Math.max(0, (g.dark || 0) - dt * 2.2); renderer.toneMappingExposure = 1.05 * (1 - .5 * g.dark); hitboxes(); // sky dims for the strike, no white flash

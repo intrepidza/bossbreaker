@@ -182,6 +182,7 @@ export const sfx = {
   flesh: big => rec('flesh', big ? 1.15 : .8, big ? .92 : 1.06) || sfx.thump(big),
   thump: big => { noise('lowpass', 2600, 200, .8, .75, .002, big ? .2 : .12); tone('sine', big ? 150 : 190, 45, .8, .002, big ? .24 : .14); noise('bandpass', 900, 400, 3, .35, .01, .1, .02); },
   thud: k => { tone('sine', 120, 34, .95 * k, .003, .3); noise('lowpass', 1300, 90, .8, .85 * k, .002, .24); metal(.13 * k, .3, r(170, 260)); },
+  glance: () => { rec('block', .85, r(1.15, 1.3)) || sfx.clack(); metal(.07, .3, r(900, 1300)); }, // a blow that does nothing still has to be heard
   clink: () => metal(.05, .16, r(700, 1100)),
   dent: () => { metal(.13, .28, r(150, 200)); noise('lowpass', 1200, 120, .8, .5, .002, .12); },
   splat: big => { if (rec('splat', big ? 1.2 : .85, big ? .92 : 1.05)) return; noise('bandpass', 1400, 320, 2.2, .4, .012, big ? .3 : .18, .03); noise('lowpass', 900, 200, 3, .35, .02, .22, .1); },

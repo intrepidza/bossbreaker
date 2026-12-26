@@ -329,7 +329,7 @@ export class Boss {
   // the jaws close on him: a burst of blood over the knight, the ground and Skarn's own face
   gore() { const g = this.g, P = g.player, at = this.mouth.getWorldPosition(V()).lerp(P.rig.chest.getWorldPosition(V()), .6); g.fx.burst(at, this.phase === 3 ? 1.2 : 1); P.stains.splash(at, 1.5, .85); this.stains.splash(this.mouth.getWorldPosition(V()), 1.1 * this.rig.S, .8); for (let i = 0; i < 3; i++) g.fx.gush(P.rig.chest, at, 1.4); sfx.burst(); g.shake(1); }
   damage(d, post, at, dir, c, P, part, o = {}) {
-    const g = this.g; if (!this.alive) return; if (this.guard > 0) { sfx.clink(); g.fx.sparks(at, 16, [1, .5, .3], 6); return; } /* glances off */ if (this.state === 'stagger' && !c.crit) d *= 1.25;
+    const g = this.g; if (!this.alive) return; if (this.guard > 0) { g.note(`${this.short} cannot be hurt yet`); sfx.glance(); g.fx.sparks(at, 16, [1, .5, .3], 6); return; } /* glances off */ if (this.state === 'stagger' && !c.crit) d *= 1.25;
     const crit = !c.crit && Math.random() < CRIT; if (crit) d *= 2; if (this.shock > 0) d *= SHOCK; if (o.charged) this.shock = 5;
     const raged = this.lose(d); g.dealt(d, crit); if (crit) { sfx.crit(); g.fx.sparks(at, 44, [1, .86, .4], 10); g.note('Critical hit'); g.stop(.15); g.fx.blood(at, dir, 70); }
     if (o.cap) { const s = P.state, y0 = P.rig.yaw, big = c.big || crit, stab = s === 'dash' || s === 'riposte', up = ['light3', 'heavy', 'airHeavy'].includes(s); // the cut follows the swing
