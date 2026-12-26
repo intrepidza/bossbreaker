@@ -52,6 +52,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey) fullscreen();
   if (e.code === 'Escape' || e.code === 'KeyP') g.mode === 'play' ? pause() : g.mode === 'pause' && resume();
   if (e.code === 'KeyH' && g.practice) g.showHit = !g.showHit; if (e.code === 'KeyE' && g.practice && g.mode === 'play') arm(!g.armed);
+  if (g.practice && g.who === 'orrun' && e.code === 'Minus') { g.force = 'march'; g.note('Procession of the dead'); }
+  if (g.practice && g.who === 'orrun' && e.code === 'Equal') { g.force = 'echo'; g.note('An attack, then its echo'); }
   if (g.practice && B === skarn && e.code === 'Minus') { g.force = 'roar'; g.note(BC.roar.name); }
   if (g.practice && B === skarn && e.code === 'Equal') { g.force = 'triple'; g.note(BC.triple.name); }
   if (g.practice && B === skarn && e.code === 'BracketLeft') { g.pack.reset(); g.force = 'summon'; g.note(BC.summon.name); }
@@ -111,6 +113,8 @@ function camera(dt) {
 }
 
 // ---------- HUD ----------
+// a gold mark over the weapon knocked out of his hand; at the edge of the picture when it lies out of sight
+const lp = P.pos.clone(); function seekMark() { const L = P.lost, m = $('lost'), on = !!L && g.mode === 'play' && P.hp > 0; m.hidden = !on; if (!on) return; lp.set(L.to.x, 2.1, L.to.z).applyMatrix4(cam.matrixWorldInverse); const back = lp.z > -.1; lp.applyMatrix4(cam.projectionMatrix); let x = lp.x, y = lp.y; if (back) { x = -x; y = -1; } const k = Math.max(Math.abs(x) / .92, Math.abs(y) / .82, back ? 1e-3 : 0), out = back || k > 1; if (out) { const q = Math.max(k, 1e-3); x /= q; y /= q; } m.style.left = (x * .5 + .5) * 100 + '%'; m.style.top = (.5 - y * .5) * 100 + '%'; m.firstElementChild.style.transform = `rotate(${out ? Math.atan2(x, y) : Math.PI}rad)`; m.lastElementChild.textContent = P.weapon === 'axe' ? 'Axe' : 'Sword'; }
 let hpLag = 100, bLag = 1, dmgSum = 0, dmgT = 0, noteT = 0; g.dealt = (d, crit) => { dmgSum += d; dmgT = 1.6; if (crit) critT = 1.6; }; let critT = 0; g.note = s => { $('note').textContent = s; noteT = 1.5; }; g.mended = () => { $('mend').animate([{ opacity: 0 }, { opacity: .85, offset: .12 }, { opacity: 0 }], 950); $('hp').animate([{ background: '#7dff8a' }, { background: '#a92520' }], 900); }; g.hurtFlash = () => { $('hurt').style.opacity = .9; setTimeout(() => $('hurt').style.opacity = 0, 60); };
 const flare = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), r = x.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, '#fff'); r.addColorStop(.12, 'rgba(255,255,255,.8)'); r.addColorStop(.4, 'rgba(255,255,255,.12)'); r.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = r; x.fillRect(0, 0, 128, 128); for (const [w, h] of [[62, 2.5], [2.5, 44]]) { x.fillStyle = 'rgba(255,255,255,.9)'; x.beginPath(); x.ellipse(64, 64, w, h, 0, 0, 7); x.fill(); } const s = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, depthTest: false, blending: T.AdditiveBlending })); s.renderOrder = 5; scene.add(s); return s; })();
 const W = (id, v) => { $(id).style.transform = `scaleX(${clamp(v)})`; };
@@ -118,7 +122,7 @@ const stBars = [...document.querySelectorAll('#st i')]; g.noStamina = () => { $(
 function hud(dt) {
   hpLag = Math.max(P.hp, hpLag - dt * 28); const bh = B.hp / B.hpMax; if (dmgT > 0) { dmgT -= dt; if (dmgT <= 0) dmgSum = 0; } if (dmgT < .9) bLag = Math.max(bh, bLag - dt * .25);
   W('hp', P.hp / 100); W('hpl', hpLag / 100); stBars.forEach((b, i) => { const k = clamp(P.st / 25 - i); b.style.transform = `scaleX(${k})`; b.classList.toggle('part', k < 1); }); W('bh', B.hp > 0 ? Math.max(.012, bh) : 0); /* never looks empty while it lives */ W('bhl', bLag); W('bp', B.posture / 100); $('bh').classList.toggle('feed', (B.feed > 0 || B.state === 'enrage' && B.t > .75 && B.surge > 0) && B.alive); $('bp').parentNode.classList.toggle('full', B.state === 'stagger'); $('st').classList.toggle('low', P.st < 25);
-  $('burn').style.opacity = P.burn > 0 && P.hp > 0 ? 1 : 0; W('bub', P.burn / 3); $('burnt').textContent = P.burnRolls ? 'On fire: roll once more' : 'On fire: roll twice'; $('foeburn').textContent = [B.burn > 0 && 'On fire', B.bleed > 0 && 'Bleeding'].filter(Boolean).join(', '); $('foeburn').style.opacity = B.alive ? 1 : 0; $('arm').textContent = P.weapon === 'axe' ? 'Axe' : 'Sword and shield';
+  $('burn').style.opacity = P.burn > 0 && P.hp > 0 ? 1 : 0; W('bub', P.burn / 3); $('burnt').textContent = P.burnRolls ? 'On fire: roll once more' : 'On fire: roll twice'; $('foeburn').textContent = [B.burn > 0 && 'On fire', B.bleed > 0 && 'Bleeding'].filter(Boolean).join(', '); $('foeburn').style.opacity = B.alive ? 1 : 0; $('arm').textContent = P.lost ? `Your ${P.weapon} is on the ground` : P.weapon === 'axe' ? 'Axe' : 'Sword and shield'; seekMark();
   $('bleed').style.opacity = P.bleed > 0 && P.hp > 0 ? 1 : 0; W('bld', P.bleed / 4);
   $('lunge').style.opacity = P.lungeT > .14 ? 1 : 0; W('lub', P.lungeT / LUNGE);
   $('brace').style.opacity = P.brace > .15 ? 1 : 0; W('brb', P.brace / BRACE);

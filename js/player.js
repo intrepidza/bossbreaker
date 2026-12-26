@@ -1,3 +1,4 @@
+import * as T from 'three';
 import { V, I, NC, pose, makeClip, sample, rootSpeed, clamp, lerp, damp, smooth, wrap, turn, segDist, rnd } from './rig.js';
 import { makeKnight } from './models.js';
 import { Trail } from './fx.js';
@@ -100,10 +101,12 @@ const AIR = new Set(['jump', 'airLight', 'airHeavy', 'land']), BALLISTIC = new S
 const IFR = [.03, .4]; // roll invulnerability
 const tv = V(), hp1 = V(), hp2 = V(), a = V(), b = V(), pt = V();
 
+// a shaft of pale gold standing on whatever has been knocked out of his hand
+const beam = scene => { const m = new T.Mesh(new T.CylinderGeometry(.2, .34, 3.4, 20, 1, true).translate(0, 1.7, 0), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { a: { value: 0 } }, vertexShader: 'varying float y,f; void main(){ y=uv.y; vec4 p=modelViewMatrix*vec4(position,1.); f=abs(dot(normalize(normalMatrix*normal),normalize(-p.xyz))); gl_Position=projectionMatrix*p; }', fragmentShader: 'varying float y,f; uniform float a; void main(){ gl_FragColor=vec4(vec3(1.,.82,.42)*pow(f,1.5)*pow(1.-y,1.4)*a,1.); }' })), r = new T.Mesh(new T.RingGeometry(.5, .6, 40).rotateX(-Math.PI / 2).translate(0, .05, 0), new T.MeshBasicMaterial({ color: 0xffd36b, transparent: true, depthWrite: false })); m.add(r); m.visible = false; m.frustumCulled = false; scene.add(m); return m; };
 export class Player {
   constructor(g) {
     this.g = g; Object.assign(this, makeKnight(g.scene)); this.swordTip = this.tip; this.swordHilt = this.hilt; this.trail = new Trail(g.scene, 0xfff4e0, .15);
-    this.pos = this.rig.root.position; this.vel = V(); this.push = V(); this.target = new Float32Array(NC); this.ablaze = new Ablaze(g, this, .46, 2.15, .5); this.whirl = new Whirl(g); this.mend = new Mend(g, this); this.ghosts = new Ghosts(g, this);
+    this.pos = this.rig.root.position; this.vel = V(); this.push = V(); this.target = new Float32Array(NC); this.ablaze = new Ablaze(g, this, .46, 2.15, .5); this.whirl = new Whirl(g); this.mend = new Mend(g, this); this.ghosts = new Ghosts(g, this); this.lost = null; this.beam = beam(g.scene);
     this.rig.onStep = sp => { if (sp > .5 && this.pos.y < .05) { sfx.step(clamp(sp / 5, .25, 1)); g.fx.dust(this.pos.x, this.pos.z, sp > 5 ? 3 : 1, .7, .2, .2); } };
     this.reset();
   }
@@ -113,16 +116,28 @@ export class Player {
     this.state = 'move'; this.clip = null; this.t = 0; this.inv = 0; this.guard = 0; this.guardT = 9; this.guardOff = 9; this.chain = 0; this.blocking = false; this.sprinting = false; this.sprintT = 0; this.combo = 0; this.charge = 0; this.rig.resetFeet(); this.rig.blend = 1; this.showFlask(false);
     this.vy = 0; this.airborne = false; this.brace = 0; this.lungeT = 0; this.pastYaw = null; this.scrapeT = 0; this.aimLow = this.low = 0; this.bleed = 0; this.bleedT = 0; this.burn = 0; this.burnRolls = 0; this.cutPups = new Set(); this.spikeSafe = 0; this.bounces = this.spin = this.curl = 0; this.airW = 0; this.charged = false; this.glow = 0; this.arcT = 0; this.stains.clear(); this.hard = 0; for (const l of this.loose) for (const m of l.m) m.visible = true; this.target.set(P0); this.rig.apply(P0, .001); this.cape.reset(); this.trail.a = [];
   }
-  showFlask(v) { this.flask.visible = v; this.axe.visible = this.sword.visible = true; (this.weapon === 'axe' ? this.axe : this.sword).visible = !v; }
+  showFlask(v) { this.flask.visible = v; this.axe.visible = this.sword.visible = true; (this.weapon === 'axe' ? this.axe : this.sword).visible = !v || !!this.lost; }
+  // ---- his weapon knocked out of his hand: it flies, lands and waits for him. Until he has it he can roll, jump, drink and, if it was the sword, still hold his shield up ----
+  disarm(from) {
+    if (this.lost || this.hp <= 0) return; const g = this.g, o = this.weapon === 'axe' ? this.axe : this.sword, y = Math.atan2(this.pos.x - from.x, this.pos.z - from.z) + rnd(1.45, 2.05) * (Math.random() < .5 ? -1 : 1), D = rnd(5.5, 7.5); /* off to one side, past him rather than behind: where it can be seen */ g.scene.attach(o); let x = this.pos.x + Math.sin(y) * D, z = this.pos.z + Math.cos(y) * D; const r = Math.hypot(x, z); if (r > 13) { x *= 13 / r; z *= 13 / r; }
+    this.lost = { o, t: 0, T: .95, from: o.position.clone(), to: V(x, 0, z), axe: this.weapon === 'axe', q: o.quaternion.clone(), yaw: rnd(6.28) }; this.blocking = false; this.lungeT = 0; sfx.parry(); sfx.clink(); g.fx.sparks(o.position, 50, [1, .85, .5], 10); g.note(`Your ${this.weapon} is gone: go and get it`);
+  }
+  seek(h) {
+    const L = this.lost, g = this.g; if (!L) return; const o = L.o, was = L.t; L.t += h; const u = clamp(L.t / L.T), end = tv.copy(L.to).setY(L.axe ? .92 : .86);
+    if (u < 1) { o.position.lerpVectors(L.from, end, u); o.position.y += Math.sin(u * Math.PI) * 2.3; o.rotation.set((1 - u) * 17 + Math.PI + .16, L.yaw, .12); if (Math.random() < h * 40) g.fx.p(o.position.x, o.position.y, o.position.z, 0, 0, 0, { l: .3, s: .07, s1: .01, c: [1, .85, .5], a: .8 }); return; }
+    if (was < L.T) { o.position.copy(end); o.rotation.set(Math.PI + .16, L.yaw, .12); sfx.stick(); g.fx.sparks(tv.copy(L.to).setY(.1), 24, [1, .8, .45], 5); g.fx.dust(L.to.x, L.to.z, 10, 2, .4, .3); }
+    if (Math.hypot(this.pos.x - L.to.x, this.pos.z - L.to.z) < 1.25 && this.hp > 0 && this.pos.y < 1 && (this.free || this.state === 'roll')) { const w = this.weapon; this.equip(w); sfx.swap(); g.fx.sparks(tv.copy(L.to).setY(1), 16, [1, .85, .5], 4); g.note(w === 'axe' ? 'Axe in hand' : 'Sword in hand'); }
+  }
+  get axed() { return this.weapon === 'axe' && !this.lost; } // how he carries himself
   // whatever is not in his hands hangs on him: axe or shield across the back, sword at the hip
   equip(w) {
     const { rig: R, sword: s, shield: d, axe: a } = this, on = (p, o, x, y, z, rx = 0, ry = 0, rz = 0) => { p.add(o); o.position.set(x, y, z); o.rotation.set(rx, ry, rz, 'ZYX'); }; // ZYX: lay the thing flat first, then tilt it across the back
-    this.weapon = w; this.blocking = false; this.brace = 0;
+    this.weapon = w; this.lost = null; this.blocking = false; this.brace = 0;
     if (w === 'axe') { on(R.side[1].hand, a, 0, 0, 0); on(R.hips, s, .225, .1, .06, Math.PI + .5, 0, .1); on(R.chest, d, 0, .14, -.285, .06, Math.PI, .2); this.cape.press = [[0, .34, 0, -.2, .25]]; this.tip = this.axeTip; this.hilt = this.axeHilt; }
     else { on(R.side[1].hand, s, 0, 0, 0); on(R.side[0].hand, d, 0, 0, .06); on(R.chest, a, .02, .13, -.275, 0, Math.PI / 2, .8); this.cape.press = [[-.5, .63, .56, -.41, .1], [-.5, .63, -.62, .75, .4]]; this.tip = this.swordTip; this.hilt = this.swordHilt; }
   }
   // second hand on the haft, a forearm's length below the first
-  grip(p) { if (this.weapon !== 'axe' || ONE_HAND.has(this.state) || this.g.cut) return; const l = Math.hypot(p[I.bx], p[I.by], p[I.bz]) || 1, k = .4 / l; p[I.lx] = p[I.rx] - p[I.bx] * k + .03; p[I.ly] = p[I.ry] - p[I.by] * k; p[I.lz] = p[I.rz] - p[I.bz] * k; p[I.sx] = .8; p[I.sy] = .1; p[I.sz] = .5; }
+  grip(p) { if (!this.axed || ONE_HAND.has(this.state) || this.g.cut) return; const l = Math.hypot(p[I.bx], p[I.by], p[I.bz]) || 1, k = .4 / l; p[I.lx] = p[I.rx] - p[I.bx] * k + .03; p[I.ly] = p[I.ry] - p[I.by] * k; p[I.lz] = p[I.rz] - p[I.bz] * k; p[I.sx] = .8; p[I.sy] = .1; p[I.sz] = .5; }
   get free() { return this.state === 'move' || (this.clip && this.t >= this.clip.cancel && this.state !== 'die'); }
   get invulnerable() { return this.inv > 0 || (this.state === 'roll' && this.t > IFR[0] && this.t < IFR[1]) || this.state === 'die' || this.state === 'riposte' || this.state === 'snared' || CAUGHT.has(this.state); }
   act(name, fade = .09) {
@@ -138,7 +153,7 @@ export class Player {
     return m.lengthSq() > .1 ? Math.atan2(m.x, m.z) : this.rig.yaw;
   }
   tryActions() {
-    const { input: In, boss: B } = this.g;
+    const { input: In, boss: B } = this.g; if (this.lost && ['light', 'swap'].includes(In.buf?.n)) { In.take(In.buf.n); this.g.note(`Your ${this.weapon} is where the light is`); }
     if (this.airborne) { // one attack per jump: tap to slash, hold to plunge
       if (this.st > 0 && this.state === 'jump' && !this.airHit && In.take('light')) { this.airHit = true; this.act('airLight', .06); }
       return;
@@ -187,7 +202,7 @@ export class Player {
     }
     if (this.burn > 0) this.burning(h);
     if (this.doll) { this.t += h; this.doll.update(h); this.cape.update(h); return; }
-    if (this.g.cut?.placed) { this.scripted(h); return; }
+    if (this.g.cut?.placed) { this.scripted(h); return; } this.seek(h);
     this.inv -= h; this.spikeSafe -= h; this.guardT += h; this.chain -= h;
     if (this.state !== 'die') { this.tryActions(); if (this.lungeT > 0) this.windLunge(h); }
     const mv = In.world, mag = Math.min(1, mv.length());
@@ -359,6 +374,7 @@ export class Player {
   }
   // per-frame look of the blade; blue is reserved for this so it never reads as a boss warning
   draw(dt) {
+    { const L = this.lost, B = this.beam, on = !!L && L.t > L.T; B.visible = on; if (on) { B.position.set(L.to.x, 0, L.to.z); const k = Math.min(1, (L.t - L.T) * 3); B.material.uniforms.a.value = k * (.75 + .2 * Math.sin(L.t * 4)); B.children[0].material.opacity = .75 * k; B.children[0].scale.setScalar(1 + .25 * (L.t * .8 % 1)); } } // where his weapon is
     const spin = this.state === 'cyclone' && this.t >= .27 && this.t <= .36; this.whirl.update(dt, spin, this.pos); this.mend.update(dt); this.trail.life = spin ? .21 : this.state === 'dash' ? .3 : .15;
     const cut = this.g.cut, on = this.state === 'heavy' && this.t < 1, want = cut ? cut.glow : this.weapon === 'axe' ? 0 : this.lungeT > .14 ? this.lungeT / LUNGE * .55 : on ? (this.charged ? 1 : clamp(this.charge / CHARGED) * .4) : 0; this.glow = damp(this.glow, want, want ? 7 : 5, dt); const k = this.glow, fl = 1 + Math.sin(this.g.real * 47) * .12;
     this.bladeMat.emissiveIntensity = k * 2.6 * fl; for (const m of this.halo) { m.visible = k > .02; m.material.opacity = Math.min(.8, m.userData.a * k * fl * 1.7); }
@@ -368,13 +384,13 @@ export class Player {
   }
   locoPose(h) {
     const p = this.target, R = this.rig, sp = this.vel.length(), w = this.runW = damp(this.runW || 0, smooth(clamp((sp - .8) / 3)), 9, h), g = this.guard, tm = this.g.time;
-    for (let i = 0; i < NC; i++) p[i] = this.weapon === 'axe' ? lerp(AXE0[i], AXERUN[i], w) : lerp(lerp(P0[i], PRUN[i], w * (1 - g)), PGUARD[i], g);
+    for (let i = 0; i < NC; i++) p[i] = this.axed ? lerp(AXE0[i], AXERUN[i], w) : lerp(lerp(P0[i], PRUN[i], w * (1 - g)), PGUARD[i], g);
     const ph = R.phase * Math.PI * 2, m = clamp(sp / 4.5, 0, 1.3) * (R.gaiting ? 1 : 0), rel = yawRel(this.vel, R.yaw), c = Math.cos(rel), run = w * m, fast = clamp((sp - 4.8) / 1.8);
     // `sw` peaks as the right leg trails: right arm and shoulder forward, right hip back
     const sw = Math.sin(ph - .9) * m, st = Math.sin(ph) * m, up = Math.cos(ph * 2 + .6);
     p[I.hy] += up * lerp(.026, .052, w) * m - lerp(.035, .02, w) * m; p[I.hx] -= st * .028; p[I.hr] -= st * .055; p[I.cr] += st * .06; // weight rides over the planted foot
-    p[I.hw] -= sw * lerp(.1, .19, w) * c; const lock = this.weapon === 'axe' ? .25 * (1 - w) : 1 - w; p[I.cw] += sw * lerp(.2, .15, w) * c * (1 - g * .6); /* lock: at a run both arms hold still, whichever weapon is out, and the shoulders stay square */ p[I.cp] += up * .035 * run; p[I.np] -= up * .02 * run;
-    const free = 1 - g; this.rigid = this.weapon === 'axe' ? 0 : w * free * (R.gaiting ? 1 : 0);
+    p[I.hw] -= sw * lerp(.1, .19, w) * c; const lock = this.axed ? .25 * (1 - w) : 1 - w; p[I.cw] += sw * lerp(.2, .15, w) * c * (1 - g * .6); /* lock: at a run both arms hold still, whichever weapon is out, and the shoulders stay square */ p[I.cp] += up * .035 * run; p[I.np] -= up * .02 * run;
+    const free = 1 - g; this.rigid = this.axed ? 0 : w * free * (R.gaiting ? 1 : 0);
     p[I.rz] += sw * lerp(.2, .32, w) * c * free * lock; p[I.ry] += (Math.max(0, sw) * .2 + Math.max(0, -sw) * .06) * free * lock * lerp(.5, 1, w) + p[I.hy] * .5; p[I.rx] += (Math.max(0, sw) * .1 - Math.max(0, -sw) * .03) * run * free * lock; p[I.by] -= sw * .16 * run * free * lock;
     p[I.lz] -= sw * lerp(.12, .24, w) * c * free * lock; p[I.ly] += p[I.hy] * .5 + Math.max(0, -sw) * .09 * run * free * lock; p[I.lx] -= Math.max(0, -sw) * .05 * run * free * lock;
     // lean: into speed, into acceleration, into turns

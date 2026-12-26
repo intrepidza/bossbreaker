@@ -45,14 +45,15 @@ export const music = {
   },
 };
 // ---------- spoken lines ----------
-// audio/sfx/orrun_intro.mp3 is one plain voice; kingvoice.js makes a king of it once, when the game has loaded
-let line = null, said = null;
-async function learn() { try { const q = await fetch('audio/sfx/orrun_intro.mp3'); if (q.ok) line = await kingVoice(await ac.decodeAudioData(await q.arrayBuffer())); } catch { /* he only growls */ } }
+// audio/sfx/orrun_intro.mp3 and orrun_interlude.mp3 are one plain voice; kingvoice.js makes a king of it once, when the game has loaded
+const lines = {}; let said = null;
+async function learn() { for (const n of ['intro', 'interlude']) try { const q = await fetch(`audio/sfx/orrun_${n}.mp3`); if (q.ok) lines[n] = await kingVoice(await ac.decodeAudioData(await q.arrayBuffer())); } catch { /* he only growls */ } }
 export const speech = {
-  get ready() { return !!line; },
+  get ready() { return !!lines.intro && !!lines.interlude; },
+  about(name) { return lines[name] && { spoken: lines[name].spoken, phrases: lines[name].phrases }; },
   // starts the line, with the music held down under it. mouth(): how far open his jaw is now; t: ask about a given moment instead
-  say(k = .8) {
-    if (!ac || !line) return null; speech.hush(.05); const s = ac.createBufferSource(), g = ac.createGain(), t0 = ac.currentTime, L = line; s.buffer = L; g.gain.value = k; s.connect(g); g.connect(out); s.start(); const me = said = { s, g }; if (master) { master.gain.setTargetAtTime(vol * .45, t0, .12); }
+  say(name = 'intro', k = .8) {
+    const line = lines[name]; if (!ac || !line) return null; speech.hush(.05); const s = ac.createBufferSource(), g = ac.createGain(), t0 = ac.currentTime, L = line; s.buffer = L; g.gain.value = k; s.connect(g); g.connect(out); s.start(); const me = said = { s, g }; if (master) { master.gain.setTargetAtTime(vol * .45, t0, .12); }
     s.onended = () => { if (said === me) { said = null; if (master) master.gain.setTargetAtTime(vol, ac.currentTime, .4); } };
     return { spoken: L.spoken, mouth: t => L.mouth[Math.round(Math.max(0, t ?? ac.currentTime - t0 - (ac.outputLatency || .02)) * 60)] || 0, now: () => ac.currentTime - t0 };
   },
