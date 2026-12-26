@@ -194,7 +194,7 @@ export class Rig {
       const L = f.s > 0, o = L ? I.lx : I.rx, q = L ? I.sx : I.bx;
       a0.set(f.s * D.shW, D.shY, D.shZ || 0).applyMatrix4(this.chestM);
       a1.set(p[o] + F.y * .25, p[o + 1] - Math.abs(F.p) * .1, p[o + 2] + F.p * .3);
-      const e = ik2(a0, a1, D.ua, D.fa, pole.set(f.s * .75, -1, -.45), f.ua, f.fa);
+      const e = ik2(a0, a1, D.ua * (f.long || 1), D.fa * (f.long || 1), /* long: an arm that has outgrown the other */ pole.set(f.s * .75, -1, -.45), f.ua, f.fa);
       f.hand.position.copy(e); a2.set(p[q], p[q + 1], p[q + 2]); a3.set(0, 1, 0).applyQuaternion(f.fa.quaternion);
       if (D.claws) basisY(f.hand, a2.add(a3), pole.set(-f.s * .6, -.7, -.45));
       else if (L) basisZ(f.hand, a2, Y);

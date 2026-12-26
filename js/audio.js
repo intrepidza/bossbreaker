@@ -106,6 +106,8 @@ const BANK = {
   bellSlam: { n: 4, at: .3, max: 2.6, db: -11, ext: 'mp3' },
   bellCrash: { n: 4, at: .45, max: 1.5, db: -7, top: 1.5, ext: 'mp3' },
   hands: { n: 4, at: .2, max: 1.4, db: -15, ext: 'mp3' },
+  // Orrun's
+  plateHit: { n: 4, at: .4, max: .55, db: -15, ext: 'mp3' }, growlKing: { n: 4, at: .15, max: 1.9, db: -14, ext: 'mp3' }, stab: { n: 4, at: .4, max: 2, db: -10, ext: 'mp3' }, wail: { n: 4, at: .2, max: 2.8, db: -13, solo: true, ext: 'mp3' }, breath: { n: 4, at: .15, max: 1.5, db: -19, ext: 'mp3' }, march: { n: 4, at: .12, max: 3.6, db: -12, solo: true, ext: 'mp3' }, boneGrow: { n: 4, at: .2, max: 2.1, db: -13, ext: 'mp3' }, glass: { n: 4, at: .3, max: 2.4, db: -13, ext: 'mp3' },
   bone: { n: 4, at: .4, max: .8, db: -14, ext: 'mp3' }, chop: { n: 4, at: .4, max: .6, db: -14, ext: 'mp3' },
 };
 let throat = null;
@@ -237,7 +239,7 @@ export const sfx = {
   // a blade going through plate into what is under it: the cut, the clang, and the plate ringing on. meat: 0 all armour, 1 all flesh
   armour: (big, meat = .3) => {
     const m = .5 + .55 * meat, c = 1.15 - .55 * meat; /* always both */ rec('flesh', (big ? 1.15 : .85) * m, big ? .86 : .98) || sfx.thump(big); rec('splat', (big ? 1.1 : .8) * m, big ? .9 : 1.04);
-    rec('block', (big ? 1.7 : 1.3) * c, big ? .72 : .9); metal((big ? .13 : .085) * c, big ? .8 : .45, r(big ? 170 : 250, big ? 240 : 360)); metal(.03 * c, .2, r(950, 1500)); noise('highpass', 5600, 3000, .7, .15 * c, .001, .05); if (big) noise('bandpass', 2300, 1400, 6, .1 * c, .01, .35, .05); // plates settling
+    rec('plateHit', (big ? 1.5 : 1.15) * c, big ? .82 : 1); rec('block', (big ? 1.1 : .85) * c, big ? .72 : .9); metal((big ? .13 : .085) * c, big ? .8 : .45, r(big ? 170 : 250, big ? 240 : 360)); metal(.03 * c, .2, r(950, 1500)); noise('highpass', 5600, 3000, .7, .15 * c, .001, .05); if (big) noise('bandpass', 2300, 1400, 6, .1 * c, .01, .35, .05); // plates settling
   },
   // a blade on Mother Veyra: steel into dry bone, with only a little of the wet. on 'bell': the bell on her neck takes it and rings; 'cloth': the skirt, where most blows land: still bone, with a thump of wet cloth over it
   bone: (big, on = 'bone') => {
@@ -245,12 +247,14 @@ export const sfx = {
     if (on === 'bell') { rec('toll', big ? .9 : .6, r(1.25, 1.4), big ? 1.6 : 1.1); rec('block', big ? 1.1 : .8, .85); metal(.1, .5, r(430, 520)); }
   },
   // Orrun: a drowned, regal groan, and plate settling with each step
-  king: (k = 1) => { voice(88, 118, 62, .62 * k, 1.5, 8, 520); voice(59, 74, 44, .4 * k, 1.7, 13, 330); noise('bandpass', 900, 380, 1.4, .1 * k, .3, 1.1); },
+  king: (k = 1) => { if (rec('growlKing', Math.min(1.2, k), .92)) return; voice(88, 118, 62, .62 * k, 1.5, 8, 520); voice(59, 74, 44, .4 * k, 1.7, 13, 330); noise('bandpass', 900, 380, 1.4, .1 * k, .3, 1.1); },
   plate: v => { rec('bigStep', v * .7); noise('bandpass', r(2600, 3600), 1900, 5, .1 * v, .002, .07); noise('bandpass', r(4200, 5600), 3000, 7, .05 * v, .002, .05, .04); },
   // the dead in him. Drawn in: a rising breath with voices in it. Let out: a rush of air and a crowd of wails
-  souls: out => { if (!out) { noise('bandpass', 300, 1500, 2.4, .34, .5, .12); for (let i = 0; i < 3; i++) voice(r(150, 210), r(240, 330), r(330, 420), .07, .6, r(5, 8), r(700, 1100)); return; } noise('lowpass', 2600, 120, .7, .9, .004, .9); noise('bandpass', 1500, 340, 1.3, .5, .03, 1.3); tone('sine', 92, 28, .8, .004, .9); for (let i = 0; i < 7; i++) voice(r(230, 360), r(420, 720), r(150, 240), r(.1, .19), r(.9, 1.7), r(5, 9), r(800, 1700)); },
+  // march: the procession going by. stab: his sword into the floor. boneGrow: his arm
+  march: () => { rec('march') || sfx.souls(true); }, stab: () => { rec('stab') || (sfx.thud(1), sfx.clink()); }, boneGrow: (k = 1) => { rec('boneGrow', k) || sfx.clack(); },
+  souls: out => { if (rec(out ? 'wail' : 'breath')) return; if (!out) { noise('bandpass', 300, 1500, 2.4, .34, .5, .12); for (let i = 0; i < 3; i++) voice(r(150, 210), r(240, 330), r(330, 420), .07, .6, r(5, 8), r(700, 1100)); return; } noise('lowpass', 2600, 120, .7, .9, .004, .9); noise('bandpass', 1500, 340, 1.3, .5, .03, 1.3); tone('sine', 92, 28, .8, .004, .9); for (let i = 0; i < 7; i++) voice(r(230, 360), r(420, 720), r(150, 240), r(.1, .19), r(.9, 1.7), r(5, 9), r(800, 1700)); },
   // a tall window blown in: the crack, the sheet coming apart, then pieces ringing on the stone for a second after
-  glass: (k = 1) => { noise('highpass', 5200, 2600, .8, .7 * k, .001, .16); noise('bandpass', 3300, 1500, 1.2, .55 * k, .004, .5); noise('highpass', 7600, 4800, .7, .24 * k, .05, 1.0); noise('lowpass', 420, 70, .8, .5 * k, .002, .3); for (let i = 0; i < 16; i++) { const f = r(2100, 6800), t = r(.03, 1.15); tone('sine', f, f * .995, r(.02, .06) * k, .001, r(.05, .22), t); if (i % 2) tone('triangle', f * 1.47, f * 1.46, .018 * k, .001, .07, t); } },
+  glass: (k = 1) => { if (rec('glass', k)) return; noise('highpass', 5200, 2600, .8, .7 * k, .001, .16); noise('bandpass', 3300, 1500, 1.2, .55 * k, .004, .5); noise('highpass', 7600, 4800, .7, .24 * k, .05, 1.0); noise('lowpass', 420, 70, .8, .5 * k, .002, .3); for (let i = 0; i < 16; i++) { const f = r(2100, 6800), t = r(.03, 1.15); tone('sine', f, f * .995, r(.02, .06) * k, .001, r(.05, .22), t); if (i % 2) tone('triangle', f * 1.47, f * 1.46, .018 * k, .001, .07, t); } },
   gather: () => { tone('sine', 220, 660, .09, .42, .2); noise('bandpass', 900, 2600, 2, .1, .46, .16); },
   lunge: () => { noise('bandpass', 700, 3200, 1.3, .42, .07, .3); noise('highpass', 6500, 3800, .8, .1, .05, .55); [1319, 1760, 2637].forEach((f, i) => tone('sine', f, f * .985, .045, .01, .5, .03 + i * .045)); tone('sine', 120, 62, .3, .01, .22); },
   crit: () => { if (rec('crit')) return; metal(.2, .5, 980); noise('highpass', 4200, 1500, .8, .6, .001, .16); tone('sine', 210, 48, .8, .002, .3); },
