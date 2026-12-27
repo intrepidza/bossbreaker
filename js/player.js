@@ -98,7 +98,7 @@ const AXE_DMG = 1.6, AXE_POST = 1.6, AXE_STAB = 4 / 3, AXE_RATE = .87, SPIN = 25
 const AXE0 = pose({ hy: -.07, hw: -.2, hp: .08, cp: .08, rx: -.22, ry: 1.06, rz: .43, bx: -.5, by: .8, bz: .02 }, P0), AXERUN = pose({ hy: -.012, hw: 0, hp: .22, cp: .1, cw: 0, rx: -.27, ry: 1.14, rz: .5, bx: -.7, by: .6, bz: -.2 }, P0);
 const ONE_HAND = new Set(['drink', 'swap', 'roll', 'knock', 'held', 'thrown', 'impaled', 'stunned', 'snared']), BUSY = new Set(['drink', 'swap']);
 export const LUNGE = .75; // seconds of left click held while sprinting before the sliding lunge
-export const BRACE = 2, RUSH = 10.5; // seconds of shield + sprint before the charge; its speed in m/s
+export const BRACE = 1.5, RUSH = 10.5; // seconds of shield + sprint before the charge; its speed in m/s
 const AIR = new Set(['jump', 'airLight', 'airHeavy', 'land']), BALLISTIC = new Set(['jump', 'airLight', 'airHeavy', 'held', 'thrown', 'impaled']), CAUGHT = new Set(['held', 'thrown', 'impaled']), GRAV = 18;
 const IFR = [.03, .4]; // roll invulnerability
 const tv = V(), hp1 = V(), hp2 = V(), a = V(), b = V(), pt = V();

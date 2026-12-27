@@ -61,7 +61,7 @@ export class Craters {
     c.slabs = Array.from({ length: PER }, (_, i) => { const a = (i + rnd(-.3, .3)) / PER * 6.283, r = R * rnd(.9, 1.1), px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r; if (Math.random() < .12 || !keep(px, pz)) return null; return { x: px, z: pz, a, tilt: -rnd(.2, .55), roll: rnd(-.18, .18), w: rnd(.3, .52) * R * .75, l: rnd(.26, .42) * R * .75, h: rnd(.1, .17), y: rnd(.0, .06) + ground.at(px, pz), d: rnd(0, .05) }; }); this.dirty = true;
   }
   update(h) {
-    let moving = this.dirty; for (const c of this.list) { if (!c.on) continue; if (c.t < .4) moving = true; c.t += h; const k = smooth(c.t / .09) * (1 - smooth(c.dying / 1.1)); if (k !== c.pit.k) { c.pit.k = k; c.stir = true; this.bent = true; } if (c.dying) { moving = true; c.dying += h; c.m.material.opacity = clamp((1.5 - c.dying) / .4); if (c.dying > 1.5) { c.on = false; c.m.visible = false; this.lay(); } } }
+    let moving = this.dirty; for (const c of this.list) { if (!c.on) continue; if (c.t < .4) moving = true; c.t += h; const k = smooth(c.t / .09) * (1 - smooth(c.dying / 1.1)); if (k !== c.pit.k) { c.pit.k = k; c.stir = true; this.bent = true; } if (c.dying) { moving = true; c.dying += h; if (c.dying > 1.1) cuts.holes.value[c.i].z = 0; /* flat again: the floor closes under it before it fades, or the sky shows through */ c.m.material.opacity = clamp((1.5 - c.dying) / .4); if (c.dying > 1.5) { c.on = false; c.m.visible = false; this.lay(); } } }
     if (this.bent) { this.bent = false; this.shape(); }
     const live = this.list.filter(c => c.on && !c.dying); if (live.length >= MAX - 1) live.reduce((a, b) => a.t > b.t ? a : b).dying = .01; // the oldest makes room before its slot is needed
     if (!moving) return; this.dirty = false; const o = this.o;
@@ -69,7 +69,7 @@ export class Craters {
     this.sm.instanceMatrix.needsUpdate = true;
   }
   // tells ground.js and the floor where the holes are
-  lay(only) { ground.pits = this.list.filter(c => c.on).map(c => c.pit); this.list.forEach((c, i) => { const h = cuts.holes.value[i]; if (!only || c === only) c.stir = true; h.x = c.on ? c.x : 0; h.y = c.on ? c.z : 0; h.z = c.on ? c.pit.r : 0; }); this.bent = true; }
+  lay(only) { ground.pits = this.list.filter(c => c.on).map(c => c.pit); this.list.forEach((c, i) => { const h = cuts.holes.value[i]; if (!only || c === only) c.stir = true; h.x = c.on ? c.x : 0; h.y = c.on ? c.z : 0; h.z = c.on && c.dying <= 1.1 ? c.pit.r : 0; }); this.bent = true; }
   // presses every dish into the shape of the ground beneath it
   shape() {
     const stirred = this.list.filter(c => c.on && c.stir); // only those the change can reach

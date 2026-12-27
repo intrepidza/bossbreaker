@@ -1,14 +1,15 @@
 // Fastest kills, kept in Supabase. The key is the public one, made to be shipped in a page;
-// what visitors may do is decided by the table rules in supabase/leaderboard.sql.
+// what visitors may do is decided by the table rules in supabase/leaderboard.sql and supabase/replays.sql.
 const URL_ = 'https://dlsculbrnzdonhfgcmgs.supabase.co', KEY = 'sb_publishable_Wxb9pZDklMQbAqlhfaeA7w_qVxd1VDN', TABLE = 'boss_times';
 export const TOP = 10;
 export const net = { blocked: false }; // some hosts (claude.ai pages) forbid any outside connection, so retrying is pointless
 addEventListener('securitypolicyviolation', e => { if (e.blockedURI.startsWith(URL_) || URL_.startsWith(e.blockedURI)) net.blocked = true; });
 
-async function call(query, opt = {}) {
-  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 8000);
+const call = (query, opt) => ask(TABLE + query, opt);
+async function ask(path, opt = {}, patience = 8000) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), patience);
   try {
-    const r = await fetch(`${URL_}/rest/v1/${TABLE}${query}`, { ...opt, signal: stop.signal, headers: { apikey: KEY, 'Content-Type': 'application/json', ...opt.headers } });
+    const r = await fetch(`${URL_}/rest/v1/${path}`, { ...opt, signal: stop.signal, headers: { apikey: KEY, 'Content-Type': 'application/json', ...opt.headers } });
     if (!r.ok) { const e = new Error(`leaderboard ${r.status}`); e.status = r.status; throw e; }
     return { rows: await r.json(), total: +(r.headers.get('content-range') || '').split('/')[1] || 0 };
   } finally { clearTimeout(timer); }
@@ -19,5 +20,13 @@ export async function submit(name, ms) { // -> { id, rank }
   const { rows: [row] } = await call('?select=id,time_ms', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ name, time_ms: ms }) });
   let rank = 0; try { rank = (await call(`?select=id&time_ms=lt.${ms}&limit=1`, { headers: { Prefer: 'count=exact' } })).total + 1; } catch { /* saved; the place is a nicety */ }
   return { id: row.id, rank };
+}
+// ---------- replays of the fastest ----------
+// id of the time -> the version of the game that can play it. None at all if the table has not been made yet
+export const replays = async () => new Map((await ask('boss_replays?select=time_id,kind&limit=40')).rows.map(r => [r.time_id, r.kind]));
+export async function fetchReplay(id) { const { rows: [row] } = await ask(`boss_replays?select=data&time_id=eq.${+id}`, {}, 40000); if (!row) throw new Error('That replay is gone.'); return new Blob([Uint8Array.from(atob(row.data), c => c.charCodeAt(0))]); }
+export async function keepReplay(id, kind, blob) { // true if the database wanted it
+  const b = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 24576) s += btoa(String.fromCharCode(...b.subarray(i, i + 24576))); /* a multiple of three, so the pieces join up */ if (s.length > 6e6) return false;
+  return (await ask('rpc/save_replay', { method: 'POST', body: JSON.stringify({ p_time: id, p_kind: kind, p_data: s }) }, 60000)).rows === true;
 }
 export const clock = ms => { const c = Math.floor(ms / 10); return `${Math.floor(c / 6000)}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`; };

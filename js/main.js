@@ -12,6 +12,7 @@ import { Doom } from './doom.js';
 import { Reaping } from './reaping.js';
 import { audio, music, sfx } from './audio.js';
 import { Replay } from './replay.js';
+import { Tape } from './tape.js';
 import { Subtitles } from './subtitles.js';
 import { Pack } from './hyena.js';
 import { Vents } from './vents.js';
@@ -21,7 +22,7 @@ import { Wind } from './wind.js';
 import { Title } from './title.js';
 import { Cutscene } from './cutscene.js';
 import { Intro } from './intro.js';
-import { fastest, submit, cleanName, clock, net } from './leaderboard.js';
+import { fastest, submit, cleanName, clock, net, TOP, replays, fetchReplay, keepReplay } from './leaderboard.js';
 
 const $ = id => document.getElementById(id), canvas = $('view');
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('skarn-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('skarn-' + k, JSON.stringify(v)); } catch { } } };
@@ -51,6 +52,7 @@ addEventListener('keydown', e => {
   input.keys.add(e.code); input.padOn = false;
   if (KEY[e.code] && g.mode === 'play') input.press(KEY[e.code]); if (e.code === 'KeyQ' && g.mode === 'play') g.lock = !g.lock;
   if (g.mode === 'intro' && ['Enter', 'Escape', 'Space'].includes(e.code)) { e.preventDefault(); g.intro.finish(); return; }
+  if (tape.on) { if (e.code === 'Escape') tape.stop(); else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey) fullscreen(); return; }
   if (g.mode === 'cut' && ['Enter', 'Escape'].includes(e.code)) { g.cut.skip(); return; }
   if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey) fullscreen();
   if (e.code === 'Escape' || e.code === 'KeyP') g.mode === 'play' ? pause() : g.mode === 'pause' && resume();
@@ -84,7 +86,7 @@ function pollPad(dt) {
     if (input.padOn) { x = dz(p.axes[0]); z = -dz(p.axes[1]); if (g.mode === 'play') { input.mx += dz(p.axes[2]) * 1150 * dt; input.my += dz(p.axes[3]) * 750 * dt; } }
     const dn = i => now[i] && !was[i];
     if (g.mode === 'play') { if (dn(0)) input.press('jump'); if (dn(5) || dn(7)) input.press('light'); if (dn(2)) input.press('heal'); if (dn(3)) input.press('swap'); if (dn(11)) g.lock = !g.lock; if (dn(8) && g.practice) arm(!g.armed); if (now[1]) bT += dt; else { if (was[1] && bT < .24) input.press('roll'); bT = 0; } if (dn(9)) pause(); }
-    else if (g.mode === 'intro') { if (dn(9) || dn(0)) g.intro.finish(); } else if (g.mode === 'cut') { if (dn(9)) g.cut.skip(); } else if (replay.watching) { if (dn(9) || dn(0) || dn(1)) replay.close(); } else if (dn(9) || dn(0)) { if (g.mode === 'pause') resume(); else if (idle()) reveal(); else if (g.mode === 'title' || g.endT > 2) start(); }
+    else if (tape.on) { if (dn(9) || dn(1)) tape.stop(); } else if (g.mode === 'intro') { if (dn(9) || dn(0)) g.intro.finish(); } else if (g.mode === 'cut') { if (dn(9)) g.cut.skip(); } else if (replay.watching) { if (dn(9) || dn(0) || dn(1)) replay.close(); } else if (dn(9) || dn(0)) { if (g.mode === 'pause') resume(); else if (idle()) reveal(); else if (g.mode === 'title' || g.endT > 2) start(); }
     input.pad = now;
   }
   const k = input.keys, K = (a, b) => k.has(a) || k.has(b); x += K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft'); z += K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown');
@@ -133,13 +135,13 @@ function hud(dt) {
   $('brace').style.opacity = P.brace > .15 ? 1 : 0; W('brb', P.brace / BRACE);
   critT -= dt; $('dmg').className = critT > 0 ? 'crit' : ''; const sh = B.alive ? clamp(B.shock / 5) : 0; $('shock').style.opacity = sh > 0 ? 1 : 0; W('shb', sh); canvas.classList.toggle('stun', P.state === 'stunned');
   $('fl').textContent = P.flasks; $('fk').classList.toggle('empty', !P.flasks); $('dmg').textContent = dmgSum ? Math.round(dmgSum) : ''; noteT -= dt; $('note').style.opacity = clamp(noteT * 2);
-  const L = $('lock'), on = g.lock && B.alive && ['play', 'pause'].includes(g.mode); L.style.display = on ? 'block' : 'none'; if (on) { tmp.set(0, .15, .1).applyMatrix4(B.rig.chest.matrixWorld).project(cam); L.style.left = (tmp.x * .5 + .5) * 100 + '%'; L.style.top = (.5 - tmp.y * .5) * 100 + '%'; }
+  const L = $('lock'), on = g.lock && B.alive && ['play', 'pause', 'replay'].includes(g.mode); L.style.display = on ? 'block' : 'none'; if (on) { tmp.set(0, .15, .1).applyMatrix4(B.rig.chest.matrixWorld).project(cam); L.style.left = (tmp.x * .5 + .5) * 100 + '%'; L.style.top = (.5 - tmp.y * .5) * 100 + '%'; }
   B.eyes.getWorldPosition(flare.position); let e = B.eyeFlash; const rage = B.phase === 3 && B.alive && e < .22; if (rage) e = .22 + Math.sin(g.time * 9) * .03; flare.visible = e > .02; flare.scale.setScalar(.4 + Math.sin(Math.min(1, (1 - e) * 5) * Math.PI / 2) * (B.eyeRed ? 3.2 : 2.3) * e); flare.material.color.setHex(B.eyeRed || rage ? 0xff2010 : 0xffb550); flare.material.opacity = Math.min(1, e * 1.6);
 }
 
 // ---------- flow ----------
 const SONG = { veyra: 'veyra', orrun: 'orrun' }; // Skarn has the first one, 'fight'
-function tune(fade) { const want = !opt.music ? null : g.mode === 'title' ? 'title' : ['intro', 'play', 'pause'].includes(g.mode) && !g.practice ? SONG[g.who] || 'fight' : null; want ? music.play(want) : music.stop(fade); } // each fight has its track from the boss's entrance until one of them falls ; practice is quiet
+function tune(fade) { const want = !opt.music ? null : g.mode === 'title' ? 'title' : ['intro', 'play', 'pause', 'replay'].includes(g.mode) && !g.practice ? SONG[g.who] || 'fight' : null; want ? music.play(want) : music.stop(fade); } // each fight has its track from the boss's entrance until one of them falls ; practice is quiet
 // browsers keep a page silent until the first click or key press
 function wake(e) { if (g.mode !== 'title' || e?.target.closest?.('#go,#goprac,#music')) return; audio.init(); audio.volume(opt.vol); tune(); }
 for (const e of ['pointerdown', 'click', 'keydown']) addEventListener(e, wake, true);
@@ -167,43 +169,58 @@ function face(who) {
   if (!home) met[who] ||= BUILD[who](); g.place = PLACE[who]; g.who = who; g.inside = !home; for (const o of yard) o.visible = home; skarn.rig.root.visible = home; B = g.boss = home ? skarn : met[who].boss; if (home) g.storm.reset(); else { set = met[who].arena; B.show(true); set.show(true); }
   $('foe').querySelector('span').firstChild.textContent = B.name; const [a, b] = B.name.split(', '); $('name-card').firstChild.textContent = a; $('name-card').lastElementChild.textContent = b; $('prac').hidden = true; for (const k in PLACE) $('prac' + k).hidden = k !== who; $('armbtn').firstChild.textContent = B.short + "'s attacks: "; $('pracwho').textContent = B.short;
 }
+// everything back as it is when a fight begins
+function fresh() {
+  g.cut?.dispose(); g.cut = null; g.intro?.hide(); g.intro = null; P.reset(); B.reset(); g.pack.reset(); g.vents.reset(); g.storm.reset(); g.fx.clear(); g.fx.wash(); PILLARS.forEach(p => p.clean()); g.dark = 0; Object.assign(g, { mode: 'play', lock: true, active: true, hitstop: 0, slowT: 0, trauma: 0, endT: 0, force: null, startT: g.time, clock: 0 }); input.buf = null; hpLag = 100; bLag = 1; dmgSum = 0; view.yaw = 0; view.pitch = .17; view.piv.set(0, 1.5, -8);
+}
 function start() {
   if (!g.place) face('skarn');
   music.endStop(.3); if (opt.music) music.readyEnd(g.who || 'skarn'); if (music.fighting) music.stop(.4); { const next = SONG[NEXT[g.who]?.who]; if (next && !g.practice) music.fetch(next); } /* the next boss's music loads during this fight */ // a restart begins the track afresh
-  audio.init(); audio.volume(opt.vol); g.cut?.dispose(); g.cut = null; g.intro?.hide(); g.intro = null; P.reset(); B.reset(); g.pack.reset(); g.vents.reset(); g.storm.reset(); g.fx.clear(); g.fx.wash(); PILLARS.forEach(p => p.clean()); g.dark = 0; Object.assign(g, { mode: 'play', lock: true, active: true, hitstop: 0, slowT: 0, trauma: 0, endT: 0, force: null, startT: g.time, clock: 0 }); input.buf = null; hpLag = 100; bLag = 1; dmgSum = 0; view.yaw = 0; view.pitch = .17; view.piv.set(0, 1.5, -8);
+  audio.init(); audio.volume(opt.vol); fresh();
   // practice drops straight in, as do test runs and anyone who prefers less motion
   if (!g.practice && !g.test && !g.manual && !matchMedia('(prefers-reduced-motion: reduce)').matches) { g.mode = 'intro'; g.intro = new Intro(g, () => { g.intro = null; g.mode = 'play'; g.startT = g.time; input.buf = null; input.mouse = {}; show(null); }); }
-  show(null); document.activeElement?.blur(); lockPointer(); $('prac').hidden = $('armbtn').hidden = !g.practice; arm(false); replay.begin(); if (g.practice) g.note(`Press E when you want ${B.short} to attack`); setTimeout(() => g.mode === 'play' && B.greet(), 350);
+  show(null); document.activeElement?.blur(); lockPointer(); $('prac').hidden = $('armbtn').hidden = !g.practice; arm(false); replay.begin(); tape.begin(); if (g.practice) g.note(`Press E when you want ${B.short} to attack`); setTimeout(() => g.mode === 'play' && B.greet(), 350);
 }
 // practice: Skarn's own attacks, off until asked for. The number keys still call up single moves.
 function arm(on) { g.armed = on; $('armed').textContent = $('armbtn').lastChild.textContent = on ? 'on' : 'off'; if (!on) g.pack.scatter(); if (g.mode === 'play') g.note(`${B.short} will ${on ? '' : 'not '}attack`); }
+// Skarn's fight, written down as moves (tape.js): watched again from the end screen, from where the player saw it
+const tape = new Tape(g, { fresh, settle, finale: done => { tune(.7); deathScene(done); }, over: () => { $('tapehint').hidden = true; music.endStop(.6); if (g.mode === 'title') { fresh(); g.mode = 'title'; tape.still = false; show('board'); $('hud').classList.remove('on'); $('back').focus(); } else { show('end'); $('tapewatch').focus({ preventScroll: true }); } } }); const watch = (R, says) => { if (!tape.play(R)) return; $('tapehint').textContent = `${says}. Esc to close`; $('tapehint').hidden = false; show(null); }; $('tapewatch').onclick = () => watch(tape.last, 'Replay'); $('tape').addEventListener('keydown', e => e.stopPropagation()); // Enter there is the button, not a rematch
 const subs = new Subtitles(g, { on: store.get('subtitles', true), keep: v => store.set('subtitles', v) });
 const replay = new Replay(g, canvas, { sound: () => audio.tap(), hush: b => audio.suspend(b), on: store.get('record', true), keep: v => store.set('record', v) }); // a video of the fight, kept until the next one
 function pause() { g.mode = 'pause'; replay.hold(true); show('pause'); input.keys.clear(); input.mouse = {}; if (document.pointerLockElement) document.exitPointerLock(); audio.suspend(true); $('resume').focus(); }
 function resume() { g.mode = 'play'; replay.hold(false); show(null); audio.suspend(false); document.activeElement?.blur(); lockPointer(); }
-function end(won) { g.mode = won ? 'won' : 'dead'; g.endT = 0; tune(1.2); const ms = g.killMs; const pc = Math.ceil(B.hp / B.hpMax * 100); setTimeout(() => { if (g.mode !== (won ? 'won' : 'dead')) return; won ? sfx.win() : sfx.lose(); $('endh').textContent = won ? B.epitaph : 'You died'; $('end').className = won ? 'screen won' : 'screen'; $('endp').textContent = won ? `${B.short} fell in ${clock(ms)}` : `${B.short} had ${pc}% health left.`; const next = won && !g.practice && NEXT[g.who]; if (next) { $('nextboss').textContent = next.say; if (!g.test) { store.set(next.key, true); wayOpen(); } } $('nextboss').hidden = !next; show('end'); replay.finish(g.who || 'skarn'); if (document.pointerLockElement) { hadLock = false; document.exitPointerLock(); } $('again').focus({ preventScroll: true }); won && B === skarn ? offerScore(ms) : $('score').hidden = true; }, won ? 50 : 3400); } // a loss first shows Skarn's howl and the pack at the body
-g.onDeath = () => end(false); g.onWin = () => { g.killMs = Math.round(g.clock * 1000); g.mode = 'cut'; tune(.7); input.buf = null; input.mouse = {}; g.cut = new (B === skarn ? Cutscene : g.who === 'veyra' ? Doom : Reaping)(g, () => { g.fromCut = true; end(true); }); if (opt.music) { const c = g.cut, skip = c.skip; music.end(g.who || 'skarn', () => g.cut === c && !c.over ? c.t : null); c.skip = function () { if (!c.over && c.t >= .3) music.endStop(.9); return skip.call(c); }; } }; // the scene has music of its own
-$('go').onclick = () => { g.practice = false; face('skarn'); start(); }; $('goprac').onclick = () => { g.practice = true; face('skarn'); start(); }; $('goveyra').onclick = () => { g.practice = false; face('veyra'); start(); }; $('nextboss').onclick = () => { g.practice = false; face(NEXT[g.who].who); start(); }; $('goveyraprac').onclick = () => { g.practice = true; face('veyra'); start(); }; $('goorrun').onclick = () => { g.practice = false; face('orrun'); start(); }; $('goorrunprac').onclick = () => { g.practice = true; face('orrun'); start(); }; g.onFallen = () => end(true); $('resume').onclick = resume; $('armbtn').onclick = () => arm(!g.armed); $('again').onclick = start; $('restart').onclick = start; $('quit').onclick = $('totitle').onclick = () => { replay.drop(); music.endStop(.5); g.mode = 'title'; g.cut?.dispose(); g.cut = null; P.reset(); B.reset(); g.pack.reset(); g.vents.reset(); g.storm.reset(); g.fx.clear(); g.fx.wash(); audio.suspend(false); show('title'); };
+function end(won) { g.mode = won ? 'won' : 'dead'; g.endT = 0; tune(1.2); const ms = g.killMs; const pc = Math.ceil(B.hp / B.hpMax * 100); setTimeout(() => { if (g.mode !== (won ? 'won' : 'dead')) return; won ? sfx.win() : sfx.lose(); $('endh').textContent = won ? B.epitaph : 'You died'; $('end').className = won ? 'screen won' : 'screen'; $('endp').textContent = won ? `${B.short} fell in ${clock(ms)}` : `${B.short} had ${pc}% health left.`; const next = won && !g.practice && NEXT[g.who]; if (next) { $('nextboss').textContent = next.say; if (!g.test) { store.set(next.key, true); wayOpen(); } } $('nextboss').hidden = !next; if (!won) tape.finish(false); $('tape').hidden = !tape.last; show('end'); replay.finish(g.who || 'skarn'); if (document.pointerLockElement) { hadLock = false; document.exitPointerLock(); } $('again').focus({ preventScroll: true }); won && B === skarn ? offerScore(ms) : $('score').hidden = true; }, won ? 50 : 3400); } // a loss first shows Skarn's howl and the pack at the body
+g.onDeath = () => end(false); g.onWin = () => { g.killMs = Math.round(g.clock * 1000); g.mode = 'cut'; tune(.7); input.buf = null; input.mouse = {}; deathScene(() => { g.fromCut = true; end(true); }); };
+function deathScene(over) { g.cut = new (B === skarn ? Cutscene : g.who === 'veyra' ? Doom : Reaping)(g, over); if (opt.music) { const c = g.cut, skip = c.skip; music.end(g.who || 'skarn', () => g.cut === c && !c.over ? c.t : null); c.skip = function () { if (!c.over && c.t >= .3) music.endStop(.9); return skip.call(c); }; } } // the scene has music of its own
+$('go').onclick = () => { g.practice = false; face('skarn'); start(); }; $('goprac').onclick = () => { g.practice = true; face('skarn'); start(); }; $('goveyra').onclick = () => { g.practice = false; face('veyra'); start(); }; $('nextboss').onclick = () => { g.practice = false; face(NEXT[g.who].who); start(); }; $('goveyraprac').onclick = () => { g.practice = true; face('veyra'); start(); }; $('goorrun').onclick = () => { g.practice = false; face('orrun'); start(); }; $('goorrunprac').onclick = () => { g.practice = true; face('orrun'); start(); }; g.onFallen = () => end(true); $('resume').onclick = resume; $('armbtn').onclick = () => arm(!g.armed); $('again').onclick = start; $('restart').onclick = start; $('quit').onclick = $('totitle').onclick = () => { replay.drop(); tape.drop(); tape.still = false; music.endStop(.5); g.mode = 'title'; g.cut?.dispose(); g.cut = null; P.reset(); B.reset(); g.pack.reset(); g.vents.reset(); g.storm.reset(); g.fx.clear(); g.fx.wash(); audio.suspend(false); show('title'); };
 for (const k of ['sens', 'vol', 'shake']) { const el = $(k); el.value = opt[k]; el.oninput = () => { opt[k] = +el.value; store.set(k, opt[k]); if (k === 'vol') audio.volume(opt.vol); }; }
 
 // ---------- leaderboard ----------
 let scoreRun = 0; // answers for an earlier win or an already closed panel are dropped
-function list(ol, rows, mine) { // names come from strangers: text only, never markup
-  ol.replaceChildren(...rows.map(r => { const li = document.createElement('li'), n = document.createElement('span'), t = document.createElement('b'); n.textContent = r.name; t.textContent = clock(r.time_ms); li.append(n, t); if (r.id === mine) li.className = 'me'; return li; }));
+function list(ol, rows, mine, has, msg) { // names come from strangers: text only, never markup
+  ol.replaceChildren(...rows.map(r => { const li = document.createElement('li'), n = document.createElement('span'), t = document.createElement('b'); n.textContent = r.name; t.textContent = clock(r.time_ms); li.append(n, t); if (has?.get(r.id) === tape.kind) { const b = document.createElement('button'); b.className = 'b'; b.textContent = 'Watch'; b.setAttribute('aria-label', `Watch ${r.name}'s fight`); b.onclick = () => watchTop(r, b, msg); b.addEventListener('keydown', e => e.stopPropagation()); li.append(b); li.classList.add('film'); } if (r.id === mine) li.classList.add('me'); return li; }));
+}
+// someone's fight from the list: fetched only when asked for
+async function watchTop(r, b, msg) {
+  const run = scoreRun; if (b.disabled) return; b.disabled = true; b.textContent = 'Loading'; msg.textContent = '';
+  try { const R = await tape.open(await fetchReplay(r.id)); if (run !== scoreRun || !['title', 'won'].includes(g.mode)) return; audio.init(); audio.volume(opt.vol); face('skarn'); watch(R, `${r.name}, ${clock(r.time_ms)}`); }
+  catch (e) { console.warn(e); if (run === scoreRun) msg.textContent = 'That replay could not be played.'; }
+  b.disabled = false; b.textContent = 'Watch';
 }
 async function load(ol, msg, mine, run) {
   msg.textContent = 'Loading times'; ol.replaceChildren();
-  try { const rows = await fastest(); if (run !== scoreRun) return; list(ol, rows, mine); msg.textContent = rows.length ? '' : 'No times yet. Be the first.'; }
+  try { const rows = await fastest(); if (run !== scoreRun) return; list(ol, rows, mine); msg.textContent = rows.length ? '' : 'No times yet. Be the first.'; replays().then(has => { if (run === scoreRun && has.size) list(ol, rows, mine, has, msg); }, () => { }); /* the times stand without them */ }
   catch { await new Promise(r => setTimeout(r, 30)); if (run !== scoreRun) return; msg.textContent = net.blocked ? 'Online times don\'t work on this page. Your own best is still kept.' : 'The leaderboard can\'t be reached right now.'; if (net.blocked) $('saveform').hidden = true; }
 }
 function offerScore(ms) {
-  const run = ++scoreRun, best = store.get('best', 0), fair = !g.practice && !g.test, form = $('saveform'), msg = $('savemsg'); $('score').hidden = false; form.hidden = !fair; $('save').disabled = false; $('name').value = store.get('name', '');
+  const run = ++scoreRun, best = store.get('best', 0), fair = !g.practice && !g.test, form = $('saveform'), msg = $('savemsg'), film = tape.last?.won ? tape.last : null; $('sharemsg').hidden = !fair || !film; $('score').hidden = false; form.hidden = !fair; $('save').disabled = false; $('name').value = store.get('name', '');
   msg.textContent = fair ? (best && ms >= best ? `Your best is ${clock(best)}.` : best ? 'A new personal best.' : '') : 'Practice wins are not ranked.'; if (fair && (!best || ms < best)) store.set('best', ms);
   load($('tops'), $('topmsg'), null, run); if (fair) $('name').focus({ preventScroll: true });
   form.onsubmit = async e => {
     e.preventDefault(); const name = cleanName($('name').value); if (!name) { msg.textContent = 'Enter a name first.'; $('name').focus(); return; }
     store.set('name', name); $('save').disabled = true; msg.textContent = 'Saving';
-    try { const { id, rank } = await submit(name, ms); if (run !== scoreRun) return; form.hidden = true; msg.textContent = rank ? `Saved. You are number ${rank}.` : 'Saved.'; $('again').focus({ preventScroll: true }); load($('tops'), $('topmsg'), id, run); }
+    try { const { id, rank } = await submit(name, ms); if (run !== scoreRun) return; form.hidden = true; msg.textContent = rank ? `Saved. You are number ${rank}.` : 'Saved.'; $('sharemsg').hidden = true; $('again').focus({ preventScroll: true }); load($('tops'), $('topmsg'), id, run);
+      if (film && rank && rank <= TOP) { const told = msg.textContent; msg.textContent = told + ' Adding your replay.'; let kept = false; try { kept = await keepReplay(id, tape.kind, await tape.file(film)); } catch (e) { console.warn('The replay was not saved.', e); } if (run === scoreRun) { msg.textContent = told + (kept ? ' Your replay is saved with it.' : ''); if (kept) load($('tops'), $('topmsg'), id, run); } } }
     catch { if (run === scoreRun) { $('save').disabled = false; msg.textContent = 'Could not save your time. Try again.'; } }
   };
 }
@@ -233,17 +250,21 @@ function step(h) {
 let beat = 0; const PAT = [1, 0, 0, .5, 0, 0, .8, 0], PAT2 = [1, 0, .5, .6, 0, .5, .9, .4];
 function advance(dt) {
   g.real = (g.real || 0) + dt; if (g.endT !== undefined) g.endT += dt; pollPad(dt); if (g.mode === 'pause') return; if (g.mode === 'title') { title.update(dt); return; }
-  if (set) { set.clear.value.copy(view.piv); set.update(dt); } else g.wind.update(dt);
+  if (set) { set.clear.value.copy(view.piv); set.update(dt); } else tape.hush(() => g.wind.update(dt)); if (tape.on ? tape.advance(dt) : tape.still) return; if (!tape.on) tape.tick(dt);
   g.intro?.update(dt); if (g.mode === 'play') g.clock += dt; // real fight time: pauses and the cutscene do not count
   let s = dt; if (g.hitstop > 0) { g.hitstop -= dt; s *= .04; } else if (g.slowT > 0) { g.slowT -= dt; s *= g.slowK; }
-  try { g.cut?.update(dt); } catch (e) { console.error(e); g.cut.finish(); } /* whatever goes wrong in a death scene, the win still counts */ const n = Math.max(1, Math.ceil(s * 120)); for (let i = 0; i < n; i++) step(s / n);
+  try { if (g.cut && !tape.on) tape.hush(() => g.cut.update(dt)); else g.cut?.update(dt); } catch (e) { console.error(e); g.cut.finish(); } /* whatever goes wrong in a death scene, the win still counts */ const n = Math.max(1, Math.ceil(s * 120)); tape.before(); for (let i = 0; i < n; i++) step(s / n); tape.after();
   if (g.mode === 'play' && !g.test) { const b0 = beat | 0; beat += dt * [4.2, 5.2, 6.6][B.phase - 1]; if ((beat | 0) !== b0) { const v = (B.phase >= 2 ? PAT2 : PAT)[(beat | 0) % 8]; if (v && !music.fighting) sfx.drum(v * .55); /* the war drum only stands in when there is no fight music */ } }
+  tape.hush(() => settle(s, dt));
+}
+// the drawing half of a frame. s: how much time passed in the ring; dt: and in the room
+function settle(s, dt) {
   P.trail.update(s); for (const t of B.trails) t.update(s); g.fx.update(s); updateFur(s); P.cape.draw(); P.draw(s); B.draw(s); g.storm.update(dt); g.rain.update(dt); g.fx.updateBolts(dt, cam);
   g.dark = Math.max(0, (g.dark || 0) - dt * 2.2); renderer.toneMappingExposure = 1.05 * (1 - .5 * g.dark); hitboxes(); // sky dims for the strike, no white flash
 }
 function size() { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, 1.75) * scale; renderer.setPixelRatio(r); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); title.size(w, h); g.fx.u.h.value = h * r / (2 * Math.tan(cam.fov * Math.PI / 360)); }
 let scale = 1, slowN = 0, last = performance.now(); addEventListener('resize', size); size(); show('title');
-function draw(dt) { if (g.mode === 'title') { renderer.toneMappingExposure = 1.05; renderer.render(title.scene, title.cam); return; } camera(dt); hud(dt); renderer.render(scene, cam); subs.update(); replay.frame(dt); }
+function draw(dt) { if (g.mode === 'title') { renderer.toneMappingExposure = 1.05; renderer.render(title.scene, title.cam); return; } tape.view(cam) || camera(dt); tape.snap(cam); hud(dt); renderer.render(scene, cam); subs.update(); replay.frame(dt); }
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now; if (g.manual) return;
   slowN = raw > .024 && raw < .2 ? slowN + 1 : Math.max(0, slowN - 1); if (slowN > 90 && scale > .55) { scale -= .15; slowN = 0; size(); } // drop resolution before dropping frames
@@ -252,4 +273,4 @@ function frame(now) {
 // compile effect shaders now, so the first slam or lightning strike does not hitch
 { const o = V(0, -50, 0), f = () => o; g.fx.decal(f, 1, .01); g.fx.ring(0, 0, { r0: .1, R: .2, v: 1 }); g.fx.craters.add(0, 0, 1); g.fx.bolt(f, () => V(0, -51, 0), { t: .01 }); g.fx.drawBolt(g.fx.bolts[0], cam); renderer.compile(scene, cam); g.fx.clear(); g.mode = 'play'; camera(.016); renderer.render(scene, cam); g.fx.wash(); g.mode = 'title'; } // one hidden frame of the ring, so the first fight starts without a hitch
 requestAnimationFrame(frame); $('load').remove();
-window.game = { title, replay, g, P, get B() { return B; }, BC, face, start, advance, draw, view, opt, cam, renderer, scene, step };
+window.game = { title, replay, tape, g, P, get B() { return B; }, BC, face, start, advance, draw, view, opt, cam, renderer, scene, step };
