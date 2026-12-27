@@ -1,6 +1,6 @@
 // Effects are synthesised, apart from the recordings listed in BANK. Music: title.mp3, fight.mp3 (Skarn), veyra_fight.mp3 and orrun_fight.mp3 in audio/.
 import { kingVoice } from './kingvoice.js';
-let gale, pour, last, ac, out, noiseBuf, vol = .7;
+let gale, pour, tapped, last, ac, out, noiseBuf, vol = .7;
 export const audio = {
   init() {
     if (ac) { ac.resume(); return; }
@@ -14,6 +14,7 @@ export const audio = {
   volume(v) { vol = v; if (out) out.gain.value = v; if (master) master.gain.value = v; },
   wind(k) { if (gale) { gale.g.gain.setTargetAtTime(.018 + k * .042, ac.currentTime, .25); gale.f.frequency.setTargetAtTime(300 + k * 330, ac.currentTime, .3); } },
   rain(k) { if (pour && Math.abs(k - pour.k) > .004) { pour.k = k; pour.g.gain.setTargetAtTime(k * 1.2, ac.currentTime, .3); } },
+  tap() { if (!ac) return null; if (!tapped) last.connect(tapped = ac.createMediaStreamDestination()); return tapped.stream; }, // everything that is heard, for a recording
   suspend(b) { if (ac) b ? ac.suspend() : ac.resume(); },
 };
 // ---------- music ----------
@@ -25,6 +26,13 @@ const TRACKS = {
   veyra: { url: 'audio/veyra_fight.mp3', level: .57, lead: 0, overlap: 8.2, rise: .1 }, // her opening is loud from the first instant
   orrun: { url: 'audio/orrun_fight.mp3', level: .65, lead: .2, overlap: 8.2, rise: .5 }, // these two are louder than Skarn's on purpose
 };
+// one for each boss's death, played once through. from: where to come in, so that its great moment meets the scene's
+const SCORES = {
+  skarn: { url: 'audio/skarn_end.mp3', level: .85, from: .55 }, // the last stab as he is blown apart
+  veyra: { url: 'audio/veyra_end.mp3', level: .72, from: 0 }, // falls silent as the bell comes down
+  orrun: { url: 'audio/orrun_end.mp3', level: .85, from: 4.8 }, // drums with the lightning, the peak with the last blow
+};
+let ending = null;
 let master, on = null; // on: what is playing now
 const fetchTrack = T => T.loading ||= fetch(T.url).then(q => { if (!q.ok) throw 0; return q.arrayBuffer(); }).then(b => ac.decodeAudioData(b)).catch(e => { T.loading = null; throw e; });
 function cue() { // keeps a few seconds booked ahead
@@ -44,6 +52,14 @@ export const music = {
     if (name === 'title') fetchTrack(TRACKS.fight).catch(() => {}); // have it ready for the fight
     if (on !== me) return; me.song = song; me.fader.gain.setValueAtTime(0, ac.currentTime); me.fader.gain.linearRampToValueAtTime(T.level, ac.currentTime + T.rise); cue();
   },
+  readyEnd(who) { if (ac) fetchTrack(SCORES[who]).catch(() => { }); },
+  // now(): seconds into the scene, or nothing once it is over. A file that comes late joins in at the right place
+  async end(who, now) {
+    if (!ac) return; music.endStop(.1); const S = SCORES[who], me = ending = {}; let song; try { song = await fetchTrack(S); } catch { return; } const t = now(); if (ending !== me || t == null) return;
+    if (!master) { master = ac.createGain(); master.gain.value = vol; master.connect(last); } const s = me.s = ac.createBufferSource(), g = me.g = ac.createGain(); g.gain.setValueAtTime(0, ac.currentTime); g.gain.linearRampToValueAtTime(S.level, ac.currentTime + (S.from || t > .1 ? .12 : .01)); s.buffer = song; s.connect(g); g.connect(master); s.onended = () => { if (ending === me) ending = null; }; s.start(0, S.from + t);
+  },
+  endStop(fade = .8) { const e = ending; ending = null; if (!e?.s) return; const t = ac.currentTime, v = e.g.gain.value; e.g.gain.cancelScheduledValues(t); e.g.gain.setValueAtTime(v, t); e.g.gain.linearRampToValueAtTime(0, t + fade); e.s.stop(t + fade + .05); },
+  get ending() { return !!ending?.s; },
   stop(fade = 1.6) {
     if (!on) return; const { fader, playing } = on, t = ac.currentTime, g = fader.gain, v = g.value; on = null; g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.linearRampToValueAtTime(0, t + fade); for (const s of playing) s.stop(t + fade + .05);
   },
@@ -59,7 +75,7 @@ export const speech = {
   say(name = 'intro', k = .8) {
     const line = lines[name]; if (!ac || !line) return null; speech.hush(.05); const s = ac.createBufferSource(), g = ac.createGain(), t0 = ac.currentTime, L = line; s.buffer = L; g.gain.value = k; s.connect(g); g.connect(out); s.start(); const me = said = { s, g }; if (master) { master.gain.setTargetAtTime(vol * .45, t0, .12); }
     s.onended = () => { if (said === me) { said = null; if (master) master.gain.setTargetAtTime(vol, ac.currentTime, .4); } };
-    return { spoken: L.spoken, mouth: t => L.mouth[Math.round(Math.max(0, t ?? ac.currentTime - t0 - (ac.outputLatency || .02)) * 60)] || 0, now: () => ac.currentTime - t0 };
+    return { name, phrases: L.phrases, spoken: L.spoken, mouth: t => L.mouth[Math.round(Math.max(0, t ?? ac.currentTime - t0 - (ac.outputLatency || .02)) * 60)] || 0, now: () => ac.currentTime - t0 };
   },
   hush(fade = .3) { if (!said) return; const { s, g } = said, t = ac.currentTime; said = null; g.gain.setTargetAtTime(0, t, fade / 3); s.stop(t + fade); if (master) master.gain.setTargetAtTime(vol, t, .3); },
 };
@@ -111,7 +127,7 @@ const BANK = {
   bellCrash: { n: 4, at: .45, max: 1.5, db: -7, top: 1.5, ext: 'mp3' },
   hands: { n: 4, at: .2, max: 1.4, db: -15, ext: 'mp3' },
   // Orrun's
-  plateHit: { n: 4, at: .4, max: .55, db: -15, ext: 'mp3' }, growlKing: { n: 4, at: .15, max: 1.9, db: -14, ext: 'mp3' }, stab: { n: 4, at: .4, max: 2, db: -10, ext: 'mp3' }, wail: { n: 4, at: .2, max: 2.8, db: -13, solo: true, ext: 'mp3' }, breath: { n: 4, at: .15, max: 1.5, db: -19, ext: 'mp3' }, march: { n: 4, at: .12, max: 3.6, db: -12, solo: true, ext: 'mp3' }, boneGrow: { n: 4, at: .2, max: 2.1, db: -13, ext: 'mp3' }, glass: { n: 4, at: .3, max: 2.4, db: -13, ext: 'mp3' },
+  plateHit: { n: 4, at: .4, max: .55, db: -15, ext: 'mp3' }, growlKing: { n: 4, at: .15, max: 1.9, db: -14, ext: 'mp3' }, stab: { n: 4, at: .4, max: 2, db: -10, ext: 'mp3' }, wail: { n: 4, at: .2, max: 2.8, db: -13, solo: true, ext: 'mp3' }, breath: { n: 4, at: .15, max: 1.5, db: -19, ext: 'mp3' }, march: { n: 4, at: .12, max: 3.6, db: -12, solo: true, ext: 'mp3' }, neigh: { n: 2, at: .15, max: 1.9, db: -13, ext: 'mp3' }, gallop: { n: 2, at: .12, max: 2.4, db: -11, ext: 'mp3' }, boneGrow: { n: 4, at: .2, max: 2.1, db: -13, ext: 'mp3' }, glass: { n: 4, at: .3, max: 2.4, db: -13, ext: 'mp3' },
   bone: { n: 4, at: .4, max: .8, db: -14, ext: 'mp3' }, chop: { n: 4, at: .4, max: .6, db: -14, ext: 'mp3' },
 };
 let throat = null;
@@ -257,6 +273,7 @@ export const sfx = {
   plate: v => { rec('bigStep', v * .7); noise('bandpass', r(2600, 3600), 1900, 5, .1 * v, .002, .07); noise('bandpass', r(4200, 5600), 3000, 7, .05 * v, .002, .05, .04); },
   // the dead in him. Drawn in: a rising breath with voices in it. Let out: a rush of air and a crowd of wails
   // march: the procession going by. stab: his sword into the floor. boneGrow: his arm
+  neigh: () => { rec('neigh') || sfx.souls(true); }, gallop: () => { rec('gallop') || sfx.souls(true); }, // the jousting ghost
   march: () => { rec('march') || sfx.souls(true); }, stab: () => { rec('stab') || (sfx.thud(1), sfx.clink()); }, boneGrow: (k = 1) => { rec('boneGrow', k) || sfx.clack(); },
   souls: out => { if (rec(out ? 'wail' : 'breath')) return; if (!out) { noise('bandpass', 300, 1500, 2.4, .34, .5, .12); for (let i = 0; i < 3; i++) voice(r(150, 210), r(240, 330), r(330, 420), .07, .6, r(5, 8), r(700, 1100)); return; } noise('lowpass', 2600, 120, .7, .9, .004, .9); noise('bandpass', 1500, 340, 1.3, .5, .03, 1.3); tone('sine', 92, 28, .8, .004, .9); for (let i = 0; i < 7; i++) voice(r(230, 360), r(420, 720), r(150, 240), r(.1, .19), r(.9, 1.7), r(5, 9), r(800, 1700)); },
   // a tall window blown in: the crack, the sheet coming apart, then pieces ringing on the stone for a second after
