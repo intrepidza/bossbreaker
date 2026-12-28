@@ -15,6 +15,9 @@ const P0 = pose({ hy: -.05, hp: .06, hw: -.28, cp: .06, cw: .02, rx: -.4, ry: .9
 const PRUN = pose({ hy: -.012, hw: 0, hp: .25, cp: .13, cw: 0, rx: -.4, ry: .89, rz: -.32, bx: -.25, by: -.72, bz: -.65, lx: .13, ly: 1.23, lz: .45, sx: .2, sy: .03, sz: 1 }, P0);
 const PGUARD = pose({ hy: -.12, hp: .1, hw: -.35, cp: .14, cw: .1, rx: -.4, ry: 1.0, rz: -.02, bx: -.1, by: .35, bz: 1, lx: .07, ly: 1.24, lz: .47, sx: .05, sy: .02, sz: 1 }, P0);
 
+// standing still: a swordsman's stance, left foot forward, back foot turned out, knees soft. Only laid over P0 and AXE0 while he stands (locoPose), so every move still starts and ends where it did
+const STAND = { feet: [[.13, .24, .1], [.2, -.22, .9]], pose: { hy: .095, hz: -.01, hp: -.03, hw: -.16, cw: .16, cp: -.02, ry: .06, ly: .06 }, axe: .02 }, STANDS = Object.entries(STAND.pose).map(([c, v]) => [I[c], v]);
+
 // hit:[from,to]  move:[[from,to,metres]]  cancel: earliest time into another action
 const PBALL = pose({ hw: 0, hp: .5, cp: .85, np: 1.1, ty: -.5, fw: 1, flx: .13, fly: .42, flz: .3, frx: -.16, fry: .36, frz: .18, rx: -.42, ry: 1.05, rz: .38, bx: -.8, by: .1, bz: .3, lx: .36, ly: 1.05, lz: .4, sx: .4, sz: 1 }, P0);
 export const CLIPS = {
@@ -110,13 +113,13 @@ export class Player {
     this.g = g; Object.assign(this, makeKnight(g.scene)); this.swordTip = this.tip; this.swordHilt = this.hilt; this.trail = new Trail(g.scene, 0xfff4e0, .15);
     this.pos = this.rig.root.position; this.vel = V(); this.push = V(); this.target = new Float32Array(NC); this.ablaze = new Ablaze(g, this, .46, 2.15, .5); this.whirl = new Whirl(g); this.mend = new Mend(g, this); this.ghosts = new Ghosts(g, this); this.lost = null; this.beam = beam(g.scene); this.swap = new Swap(this, P0, AXE0);
     this.rig.onStep = sp => { if (sp > .5 && this.pos.y < .05) { sfx.step(clamp(sp / 5, .25, 1)); g.fx.dust(this.pos.x, this.pos.z, sp > 5 ? 3 : 1, .7, .2, .2); } };
-    this.reset();
+    this.rig.stand = STAND.feet; this.reset();
   }
   reset() {
     this.doll?.dispose(); this.doll = null; this.blow = V(); this.equip('sword'); for (const f of this.rig.side) f.bend.w = 0; this.ghosts.clear();
     this.hp = this.hpMax = 100; this.st = this.stMax = 100; this.stDelay = 0; this.flasks = 4; this.pos.set(0, 0, -8); this.vel.set(0, 0, 0); this.push.set(0, 0, 0); this.rig.yaw = 0;
     this.state = 'move'; this.clip = null; this.t = 0; this.inv = 0; this.guard = 0; this.guardT = 9; this.guardOff = 9; this.chain = 0; this.blocking = false; this.sprinting = false; this.sprintT = 0; this.combo = 0; this.charge = 0; this.rig.resetFeet(); this.rig.blend = 1; this.showFlask(false);
-    this.vy = 0; this.airborne = false; this.brace = 0; this.lungeT = 0; this.pastYaw = null; this.scrapeT = 0; this.aimLow = this.low = 0; this.bleed = 0; this.bleedT = 0; this.burn = 0; this.burnRolls = 0; this.cutPups = new Set(); this.spikeSafe = 0; this.bounces = this.spin = this.curl = 0; this.airW = 0; this.charged = false; this.glow = 0; this.arcT = 0; this.stains.clear(); this.hard = 0; for (const l of this.loose) for (const m of l.m) m.visible = true; this.target.set(P0); this.rig.apply(P0, .001); this.cape.reset(); this.trail.a = [];
+    this.vy = 0; this.airborne = false; this.brace = 0; this.lungeT = 0; this.still = 1; this.pastYaw = null; this.scrapeT = 0; this.aimLow = this.low = 0; this.bleed = 0; this.bleedT = 0; this.burn = 0; this.burnRolls = 0; this.cutPups = new Set(); this.spikeSafe = 0; this.bounces = this.spin = this.curl = 0; this.airW = 0; this.charged = false; this.glow = 0; this.arcT = 0; this.stains.clear(); this.hard = 0; for (const l of this.loose) for (const m of l.m) m.visible = true; this.target.set(P0); this.rig.apply(P0, .001); this.cape.reset(); this.trail.a = [];
   }
   showFlask(v) { this.flask.visible = v; this.axe.visible = this.sword.visible = true; (this.weapon === 'axe' ? this.axe : this.sword).visible = !v || !!this.lost; }
   // ---- his weapon knocked out of his hand: it flies, lands and waits for him. Until he has it he can roll, jump, drink and, if it was the sword, still hold his shield up ----
@@ -143,7 +146,7 @@ export class Player {
   get free() { return this.state === 'move' || (this.clip && this.t >= this.clip.cancel && this.state !== 'die'); }
   get invulnerable() { return this.inv > 0 || (this.state === 'roll' && this.t > IFR[0] && this.t < IFR[1]) || this.state === 'die' || this.state === 'riposte' || this.state === 'snared' || CAUGHT.has(this.state); }
   act(name, fade = .09) {
-    if (this.swap.on) this.swap.settle(this.weapon); const c = name === 'swap' ? this.swap.start(this.next) : CLIPS[name]; this.rig.fade(fade); this.rig.afloat = CAUGHT.has(name); this.clip = c; this.state = name; this.t = 0; this.hitDone = false; this.swung = false; this.charge = 0; this.charged = false; this.press = 0; this.tap = false; this.lungeT = 0; this.cutPups = new Set(); this.aimLow = 0; this.healed = false; this.showFlask(false);
+    if (this.swap.on) this.swap.settle(this.weapon); const c = name === 'swap' ? this.swap.start(this.next) : CLIPS[name]; this.rig.fade(fade); this.rig.afloat = CAUGHT.has(name); this.clip = c; this.state = name; this.t = 0; this.still = 0; this.hitDone = false; this.swung = false; this.charge = 0; this.charged = false; this.press = 0; this.tap = false; this.lungeT = 0; this.cutPups = new Set(); this.aimLow = 0; this.healed = false; this.showFlask(false);
     if (c.sta) { this.st = Math.max(0, this.st - c.sta); this.stDelay = .55; }
   }
   endAct() { if (this.airborne) { this.act('jump', .12); this.t = .4; return; } if (this.swap.on) this.swap.settle(this.weapon); this.rig.fade(.12); this.state = 'move'; this.clip = null; this.showFlask(false); }
@@ -400,6 +403,7 @@ export class Player {
     p[I.hp] += (.03 * run + .15 * fast + clamp(this.accL * .011, -.16, .17)) * c; p[I.hr] -= clamp(this.yrL * .035, -.16, .16) * m + Math.sin(rel) * .08 * m; p[I.hz] += .04 * fast * c;
     const br = Math.sin(tm * 2.1) * (1 - Math.min(1, m)); p[I.cp] += br * .018; p[I.ry] += br * .008; p[I.ly] += br * .01; p[I.hy] += br * .006;
     if (this.brace > 0) { const b = smooth(this.brace / BRACE) * g, j = b * b * .016; p[I.hy] -= .15 * b; p[I.hp] += .26 * b; p[I.hw] -= .2 * b; p[I.rz] -= .3 * b; p[I.lz] += .06 * b; p[I.lx] += Math.sin(tm * 63) * j; p[I.ly] += Math.sin(tm * 71) * j - .05 * b; p[I.cr] += Math.sin(tm * 57) * j; }
+    if (this.rig.stand) { const s = this.still = damp(this.still, clamp(1 - sp / .8), 8, h), k = s * (1 - g); for (const [i, v] of STANDS) p[i] += v * k; if (this.axed) p[I.hy] += STAND.axe * k; } // settles into his stance; with the shield up he keeps the feet but crouches as before
     if (this.g.lock && this.g.boss.alive) p[I.np] -= clamp(1.1 / Math.max(1, this.pos.distanceTo(this.g.boss.pos)), 0, .4);
   }
   checkHit() {

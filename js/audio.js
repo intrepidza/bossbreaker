@@ -69,9 +69,9 @@ export const music = {
   },
 };
 // ---------- spoken lines ----------
-// audio/sfx/orrun_intro.mp3 and orrun_interlude.mp3 are one plain voice; kingvoice.js makes a king of it once, when the game has loaded
+// audio/sfx/orrun_intro.mp3, orrun_interlude.mp3 and orrun_defeat.mp3 (the player's defeat, not his) are one plain voice; kingvoice.js makes a king of it once, when the game has loaded
 const lines = {}; let said = null;
-async function learn() { for (const n of ['intro', 'interlude']) try { const q = await fetch(`audio/sfx/orrun_${n}.mp3`); if (q.ok) lines[n] = await kingVoice(await ac.decodeAudioData(await q.arrayBuffer())); } catch { /* he only growls */ } }
+async function learn() { for (const n of ['intro', 'interlude', 'defeat']) try { const q = await fetch(`audio/sfx/orrun_${n}.mp3`); if (q.ok) lines[n] = await kingVoice(await ac.decodeAudioData(await q.arrayBuffer())); } catch { /* he only growls */ } }
 export const speech = {
   get ready() { return !!lines.intro && !!lines.interlude; },
   about(name) { return lines[name] && { spoken: lines[name].spoken, phrases: lines[name].phrases }; },

@@ -133,11 +133,12 @@ export class Rig {
     this.tumble.rotation.order = 'YXZ';
     // index 0 = left (+X), 1 = right (-X)
     this.side = [1, -1].map(s => {
-      const o = { s, ua: G(), fa: G(), hand: G(), th: G(), sh: G(), mt: G(), ft: G(), pos: V(s * D.stance[0], 0, s * D.stance[1]), yaw: 0, y: 0, pitch: 0, step: -1, from: V(), to: V(), fromYaw: 0, off: V(), wasDown: true, idle: 0 };
+      const o = { s, ua: G(), fa: G(), hand: G(), th: G(), sh: G(), mt: G(), ft: G(), pos: V(s * D.stance[0], 0, s * D.stance[1]), yaw: 0, y: 0, pitch: 0, step: -1, from: V(), to: V(), fromYaw: 0, off: V(), wasDown: true, idle: 0, toe: 0 };
       this.body.add(o.ua, o.fa, o.hand, o.th, o.sh, o.mt, o.ft); return o;
     });
     this.yaw = 0; this.phase = 0; this.gaitW = 0; this.gaiting = false;
     this.fl = { p: 0, y: 0, r: 0, vp: 0, vy: 0, vr: 0 };
+    this.stand = null; // where each foot rests, if not the same way on both sides: [left, right], each [out to the side, forward, toes turned out]
     this.onStep = null; this.cur = new Float32Array(NC); this.snap = new Float32Array(NC); this.blend = 1; this.blendT = .1;
     this.sink = 0; this.afloat = false; this.chestM = new T.Matrix4(); this.S = 1; // overall size; feet are planted in world space, so gait distances scale with it
   }
@@ -147,9 +148,10 @@ export class Rig {
     const k = Math.round(this.snap[I.tp] / (Math.PI * 2)); this.snap[I.tp] -= k * Math.PI * 2;
   }
   flinch(p, y, r) { this.fl.vp += p; this.fl.vy += y; this.fl.vr += r; }
-  resetFeet() { for (const f of this.side) { this.home(f, f.pos); f.step = -1; f.yaw = this.yaw; f.y = 0; f.off.set(0, 0, 0); } this.sink = -ground.at(this.root.position.x, this.root.position.z); }
+  resetFeet() { for (const f of this.side) { this.home(f, f.pos); f.step = -1; f.yaw = this.yaw; f.toe = this.toes(f); f.y = 0; f.off.set(0, 0, 0); } this.sink = -ground.at(this.root.position.x, this.root.position.z); }
+  toes(f) { return this.stand ? this.stand[f.s > 0 ? 0 : 1][2] * f.s : 0; }
   home(f, out) {
-    const [x, z] = this.D.stance, c = Math.cos(this.yaw), s = Math.sin(this.yaw), lx = f.s * x * this.S, lz = f.s * z * this.S;
+    const q = this.stand?.[f.s > 0 ? 0 : 1], [x, z] = q || this.D.stance, c = Math.cos(this.yaw), s = Math.sin(this.yaw), lx = f.s * x * this.S, lz = (q ? z : f.s * z) * this.S;
     return out.set(this.root.position.x + lx * c + lz * s, 0, this.root.position.z - lx * s + lz * c);
   }
   feet(h, gait, vel) {
@@ -229,7 +231,8 @@ export class Rig {
         a2.set(p[o], p[o + 1], p[o + 2]); a1.lerp(a2, fw);
         if (fw > .5) { a3.copy(a1); this.body.localToWorld(a3); f.pos.set(a3.x, 0, a3.z); f.y = Math.max(0, a3.y + this.sink); f.yaw = this.yaw; f.step = -1; }
       }
-      const fy = wrap(f.yaw - this.yaw) * (1 - fw);
+      if (this.stand) f.toe = damp(f.toe, this.gaiting ? 0 : this.toes(f), 12, h); // toes point ahead while he walks
+      const fy = wrap(f.yaw + f.toe - this.yaw) * (1 - fw);
       a0.set(f.s * D.hipW, -.05, 0).applyMatrix4(this.hips.matrix);
       a2.set(a1.x - Math.sin(fy) * D.hockZ, a1.y + D.hockY, a1.z - Math.cos(fy) * D.hockZ);
       if (D.ankle) a2.set(0, D.hockY, 0).applyEuler(_e.set(f.pitch + fw * .5, fy, 0, 'YXZ')).add(a1); // ankle: the shin meets the boot where it tips, not straight above the sole
