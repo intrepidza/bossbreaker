@@ -7,6 +7,7 @@ import { ground } from './ground.js';
 import { wind } from './wind.js';
 import { audio, sfx } from './audio.js';
 import { Circles } from './circles.js';
+import { mirrorWater } from './water.js';
 import { oldBell, oldBronze, FOOT, WIDE } from './bells.js';
 
 export const WATER = .16; // depth
@@ -65,6 +66,7 @@ export class Crypt {
         vec3 wn=normalize(vec3(-gr.x,1.,-gr.y)); normal=normalize((viewMatrix*vec4(wn,0.)).xyz);`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nvec3 wv=normalize(cameraPosition-vP); float fr=pow(1.-clamp(dot(wn,wv),0.,1.),4.); vec3 rf=reflect(-wv,wn); float warm=smoothstep(.5,.0,rf.y)*(.6+.4*sin(atan(rf.x,rf.z)*12.)); totalEmissiveRadiance+=tollGlow+fr*(mix(vec3(.05,.07,.10),vec3(.30,.13,.035),warm)*.8);'); };
     const w = new T.Mesh(new T.CircleGeometry(22, 48).rotateX(-Math.PI / 2), m); w.position.y = WATER; w.receiveShadow = true; w.renderOrder = -20; this.G.add(w);
+    this.sea = mirrorWater(this, WATER, () => { const B = this.g.boss; return [B.wheel, B.lane, B.falls?.marks.mesh, B.drowned_?.marks.mesh]; }); this.sea.set(true); // sea.set(false): the plain water above
   }
   // does a throw down this line reach one of the sunken bells? Returns which, and how far off
   inLine(x, z, yaw, w) { const s = Math.sin(yaw), k = Math.cos(yaw); let best = null; this.sunk.forEach((q, i) => { const dx = q.x - x, dz = q.z - z, on = dx * s + dz * k, off = Math.abs(dx * k - dz * s); if (on > 2 && off < q.r * .85 + w * .5) { const d = on - Math.sqrt(Math.max(0, q.r * q.r - Math.min(off, q.r) ** 2)) * .9; if (!best || d < best.d) best = { i, d }; } }); return best; }

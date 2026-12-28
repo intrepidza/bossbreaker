@@ -267,7 +267,7 @@ let scale = 1, slowN = 0, last = performance.now(); addEventListener('resize', s
 function draw(dt) { if (g.mode === 'title') { renderer.toneMappingExposure = 1.05; renderer.render(title.scene, title.cam); return; } tape.view(cam) || camera(dt); tape.snap(cam); hud(dt); renderer.render(scene, cam); subs.update(); replay.frame(dt); }
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now; if (g.manual) return;
-  slowN = raw > .024 && raw < .2 ? slowN + 1 : Math.max(0, slowN - 1); if (slowN > 90 && scale > .55) { scale -= .15; slowN = 0; size(); } // drop resolution before dropping frames
+  slowN = raw > .024 && raw < .2 ? slowN + 1 : Math.max(0, slowN - 1); if (slowN > 90 && set && B.crypt?.sea.on) { B.crypt.sea.set(false); slowN = 0; } /* the plain water first */ else if (slowN > 90 && scale > .55) { scale -= .15; slowN = 0; size(); } // drop resolution before dropping frames
   advance(dt); draw(dt);
 }
 // compile effect shaders now, so the first slam or lightning strike does not hitch
