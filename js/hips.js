@@ -4,7 +4,7 @@ import { clamp, lerp } from './rig.js';
 
 const V3 = T.Vector3, C = T.Color;
 // a builder for closed, thin, curved pieces; everything ends up in one geometry with a colour at every point
-class Geo {
+export class Geo {
   constructor() { this.p = []; this.n = []; this.c = []; }
   add(geo, col) { const q = geo.index ? geo.toNonIndexed() : geo; this.p.push(...q.attributes.position.array); this.n.push(...q.attributes.normal.array); for (let i = 0; i < q.attributes.position.count; i++) this.c.push(col.r, col.g, col.b); return this; }
   // f(u, v, o): a point of the piece, o metres off its inner face; flip: for the mirrored side

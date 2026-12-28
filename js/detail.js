@@ -124,8 +124,7 @@ export function detailKnight(rig, { steel, dark, cloth, leather, mail, sword, sh
     put(g, hems(), gold);
   });
   rig.side.forEach(f => {
-    const s = f.s; // shoulder lames join the plate that can be knocked off
-    f.pauldron.push(...S(f.ua, g => { for (let i = 0; i < 3; i++) band(g, .098 - i * .008, .115 - i * .008, .04, shell, .055 + i * .032, s > 0 ? -.5 : Math.PI - .5, 4.1); ring(g, .126, .008, gold, .03, 1, 1); put(g, new T.TorusGeometry(.1, .012, 6, 14, 2.6), steel, s * .02, .02, 0, Math.PI / 2, 0, s > 0 ? -1.3 : 1.85); for (let i = 0; i < 5; i++) { const a = i * 1.25; rivet(g, Math.cos(a) * .127, .03, Math.sin(a) * .127, .007); } }));
+    const s = f.s;
     S(f.ua, g => { ring(g, .058, .006, dark, .21); ring(g, .061, .007, leather, .16); });
     S(f.fa, g => { put(g, new T.CylinderGeometry(.052, .062, .014, 10), steel, s * .05, 0, 0, 0, 0, Math.PI / 2); rivet(g, s * .062, 0, 0, .011); put(g, cone(.02, .05, 6), steel, 0, -.02, -.062, -1.9); ring(g, .057, .007, gold, .06); ring(g, .049, .006, leather, .12); ring(g, .047, .006, leather, .19); rod(g, V(0, .06, .05), V(0, .24, .042), .008, .006, steel, 4); band(g, .062, .047, .06, shell, .235); ring(g, .063, .006, gold, .265); });
     f.fist.push(...S(f.hand, g => { put(g, fist(s).hard, steel); }));

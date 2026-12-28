@@ -13,6 +13,7 @@ import { body, back } from './cuirass.js';
 import { plates, cloth as flapOf, follow } from './hips.js';
 import { fist, clench } from './gauntlet.js';
 import { helm } from './helm.js';
+import { spaulder, settle, BEHIND } from './spaulder.js';
 import { PILLAR, stoneMats, dressStone } from './pillar.js';
 
 const std = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: .8, ...o });
@@ -42,7 +43,7 @@ export function makeKnight(scene) {
   // limbs
   for (const f of rig.side) {
     f.ua.add(limb(.3, .06, .052, mail)); f.fa.add(limb(.27, .055, .043, steel)); add(f.fa, sph(.062), steel);
-    f.pauldron = [add(f.ua, sph(.125), steel, 0, .02, 0, 0, 0, 0, [1, .85, 1]), add(f.ua, cyl(.075, .1, .1), steel, 0, .1)];
+    f.pauldron = spaulder(f, steel); // spaulder.js
     f.fist = [add(f.hand, fist(f.s).soft, glove)]; // gauntlet.js; its steel goes on in detail.js
     // heavy thighs, a real calf behind the shin, solid ankles
     f.th.add(limb(.45, .122, .09, mail, 12)); add(f.th, cyl(.094, .124, .31, 14), steel, 0, .2, .012); f.sh.add(limb(.4, .084, .062, steel, 12)); add(f.sh, sph(.08, 12, 9), steel, 0, .135, -.03, 0, 0, 0, [.94, 1.7, .86]); add(f.sh, sph(.094, 12, 9), steel, 0, 0, .012);
@@ -68,12 +69,13 @@ export function makeKnight(scene) {
   const tip = new T.Object3D(), hilt = new T.Object3D(); tip.position.y = 1.05; hilt.position.y = .12; sword.add(tip, hilt);
   const { feathers } = detailKnight(rig, { steel, dark, cloth, leather, mail, sword, shield, plume });
   const axe = makeAxe({ dark, leather }), axeTip = new T.Object3D(), axeHilt = new T.Object3D(); axeTip.position.y = 1.12; axeHilt.position.y = .45; axe.add(axeTip, axeHilt); rig.chest.add(axe); axe.traverse(m => { m.userData.noWear = true; });
-  const cape = makeCape(scene, rig, cloth, 1, { over: [[rig.hips, 0, -.2, 0, .27], [rig.hips, 0, -.06, 0, .245], [rig.hips, 0, .1, 0, .22], [rig.hips, .15, -.08, -.02, .21], [rig.hips, -.15, -.08, -.02, .21], [rig.hips, .15, .05, -.03, .165], [rig.hips, -.15, .05, -.03, .165]] }); const hang = cape.draw; cape.draw = () => { hang(); follow(rig, tassets); clench(rig, axe); }; // the hip plates go with his legs, his hands with what they hold
+  const cape = makeCape(scene, rig, cloth, 1, { over: [[rig.hips, 0, -.2, 0, .27], [rig.hips, 0, -.06, 0, .245], [rig.hips, 0, .1, 0, .22], [rig.hips, .15, -.08, -.02, .21], [rig.hips, -.15, -.08, -.02, .21], [rig.hips, .15, .05, -.03, .165], [rig.hips, -.15, .05, -.03, .165]] }); cape.pads = rig.side.flatMap(f => BEHIND.map(([y, r]) => [f, y, r])); const hang = cape.draw; cape.draw = () => { hang(); follow(rig, tassets); settle(rig); clench(rig, axe); }; // the hip plates go with his legs, his shoulders with his arms, his hands with what they hold
   return { rig, axe, axeTip, axeHilt, sword, shield, flask, tip, hilt, cape, bladeMat, halo, stains: new Stains([rig.root], cape.mesh, { armour: (sword.traverse(m => { m.userData.noWear = true; }), [rig.root]) }),
     // pieces that come off under repeated hard hits, in order
     loose: [{ at: 2, m: rig.side[1].pauldron }, { at: 3, m: [plume, ...feathers] }, { at: 4, m: [tassets[0]] }, { at: 5, m: rig.side[0].pauldron }, { at: 6, m: [tassets[1]] }] };
 }
 // over: more round shapes the cloth must lie over, such as the plates and pouches at his hips
+// pads: armour on his shoulders the cloth must stay behind, [side of the rig, how far down the arm, how big]. It is moved straight back, not outwards, or it would slide off to one side
 // size: how much bigger than the knight its wearer is. o: a different cut of cloth: cols and rows of points, across (width at the shoulders), spread (width further down), long (length), thick (half its thickness in metres), calm (how heavily it hangs)
 export function makeCape(scene, rig, mat, size = 1, o = {}) { // verlet cloth pinned to the shoulders
   const W = o.cols || 7, H = o.rows || 9, across = o.across || .42, spread = (o.spread || 1) * 6 / (W - 1), thick = o.thick || 0, air = 1 - (o.calm || 0), rest = .125 * size * (o.long || 1) * 8 / (H - 1), P = [], O = [], g = new T.PlaneGeometry(1, 1, W - 1, H - 1), pos = g.attributes.position;
@@ -96,6 +98,7 @@ export function makeCape(scene, rig, mat, size = 1, o = {}) { // verlet cloth pi
         for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i; if (j) link(k - W, k, rest, j === 1); if (i && j) link(k - 1, k, (.07 + j * .006 * 8 / (H - 1)) * size * spread); }
         for (const [o, x, y, z, r0] of cols) { const r = r0 * size + thick; c.set(x, y, z).applyMatrix4(o.matrixWorld); for (let k = W; k < P.length; k++) { n.subVectors(P[k], c); const l = n.length(); if (l < r) P[k].copy(c).addScaledVector(n, r / (l || 1)); } }
         if (this.press) { inv.copy(rig.chest.matrixWorld).invert(); for (let k = W; k < P.length; k++) { c.copy(P[k]).applyMatrix4(inv); if (c.z > UNDER) continue; for (const [x0, y0, x1, y1, r] of this.press) { const ex = x1 - x0, ey = y1 - y0, u = clamp(((c.x - x0) * ex + (c.y - y0) * ey) / (ex * ex + ey * ey)); if (Math.hypot(c.x - x0 - ex * u, c.y - y0 - ey * u) < r) { c.z = UNDER; P[k].copy(c.applyMatrix4(rig.chest.matrixWorld)); break; } } } }
+        if (this.pads) { const E = rig.chest.matrixWorld; inv.copy(E).invert(); for (const [f, y, r] of this.pads) { if (!f.pauldron[0].visible) continue; c.set(0, y, 0).applyMatrix4(f.ua.matrixWorld).applyMatrix4(inv); for (let k = W; k < P.length; k++) { d.copy(P[k]).applyMatrix4(inv); if (d.z > c.z) continue; const w = r * r - (d.x - c.x) ** 2 - (d.y - c.y) ** 2, back = c.z - Math.sqrt(Math.max(0, w)); if (w <= 0 || d.z <= back) continue; n.set(0, 0, back - d.z).transformDirection(E).multiplyScalar(d.z - back); P[k].add(n); O[k].add(n); } } }
         for (let k = W; k < P.length; k++) { const v = P[k]; if (v.y < .03) { const f = .03 + ground.at(v.x, v.z); if (v.y < f) v.y = f; } }
       }
     },
