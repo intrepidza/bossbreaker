@@ -113,7 +113,7 @@ const BANK = {
   slam: { n: 4, at: .4, max: 2.4, db: -13, solo: true },
   yelp: { n: 4, at: .25, max: .5, db: -17, voice: 3 },
   // the fire vents in Skarn's arena: the warning, then two layers of the column of fire. (The old fire1-4.wav are still in the folder, unused)
-  ventWarn: { n: 4, at: .03, max: 1.48, bed: -21, air: 12, swell: 1.25, ext: 'mp3' }, ventBurst: { n: 4, at: .1, max: 2, db: -13, ext: 'mp3' }, bonfire: { n: 4, at: .03, max: 2, bed: -18, air: 9, ext: 'mp3' },
+  ventWarn: { n: 4, at: .03, max: 1.48, bed: -21, air: 12, swell: 1.25, ext: 'mp3' }, ventBurst: { n: 4, at: .1, max: 2, db: -13, ext: 'mp3' }, bonfire: { n: 1, at: .03, max: 2, bed: -18, air: 9, ext: 'mp3' },
   thunder: { n: 4, at: .3, max: 2.6, db: -12, solo: true },
   burst: { n: 4, at: .3, max: .9, db: -13 },
   laugh: { n: 4, at: .2, max: 2, db: -17, voice: 3 },
@@ -276,7 +276,7 @@ export const sfx = {
   rear: (d = .9) => rec('rear', 1, 1, d * 1.15) || voice(70, 120, 185, .75, d, 33, 760),
   howl: (k = 1) => { if (rec('howl', 1, k)) return; voice(120 * k, 340 * k, 210 * k, .9, 1.7, 17, 900); voice(90 * k, 255 * k, 130 * k, .6, 1.8, 29, 650); },
   giggle: i => { if (BANK.laugh.takes?.length) { if (!i) rec('laugh'); return; } /* one recording covers the whole laugh */ const p = [1, 1.12, 1.25, 1.42, 1.6, 1.5, 1.7, 1.45, 1.3, 1.1, .95][i % 11] * r(.97, 1.04); voice(330 * p, 470 * p, 250 * p, .62, .15, 34, 1250); tone('triangle', 520 * p, 330 * p, .07, .01, .11); },
-  // a vent warning (js/vents.js), then its fire. A burst dies away in a second and the column stands for 1.7, so the bonfire carries it on. Tim's choice, version C in dev/vents.html
+  // a vent warning (js/vents.js), then its fire. A burst dies away in a second and the column stands for 1.7, so the bonfire carries it on. Tim's choice, version C in dev/vents.html, with bonfire 1 only: the other takes crackled too loudly
   hiss: () => { if (rec('ventWarn')) return; noise('highpass', 2600, 5200, .8, .16, .5, .75); noise('lowpass', 160, 420, 1, .4, .8, .45); },
   fire: () => { const lit = rec('ventBurst', .45, 1, 1.95); if (rec('bonfire', .95, 1, 1.95) || lit) return; noise('lowpass', 1500, 320, .7, .75, .05, 1.65); noise('bandpass', 420, 190, .8, .6, .03, 1.5); tone('sine', 70, 34, .6, .01, .5); },
   douse: () => { noise('highpass', 5200, 1400, .8, .34, .01, .7); noise('lowpass', 700, 160, .8, .4, .004, .25); },
