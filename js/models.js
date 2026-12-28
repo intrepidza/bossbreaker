@@ -7,7 +7,7 @@ import { makeSkull, detailFace, makeTree, detailKnight, makeRibcage, makeBoneLit
 import { ground, cuts, cuttable } from './ground.js';
 import { FLOOR, SCALE, detailFloor } from './floor.js';
 import { EARS, makeEars } from './ears.js';
-import { MOUTH, makeMouth } from './mouth.js';
+import { MOUTH, JAW, makeMouth } from './mouth.js';
 import { HANDS, makeHand } from './hands.js';
 import { PILLAR, stoneMats, dressStone } from './pillar.js';
 
@@ -135,6 +135,7 @@ export function updateFur(h) {
 export function makeGnoll(scene) {
   const rig = new Rig({ claws: true, pivot: 1.4, hipH: 1.5, spine: .5, neckY: .5, neckZ: .2, shW: .5, shY: .34, shZ: .05, ua: .82, fa: .84, hipW: .24, th: .72, sh: .7, hockY: .4, hockZ: .27,
     stance: [.42, .28], walk: 1.9, run: 5.5, strideW: 2.1, strideR: 4.2, liftW: .22, liftR: .45, heel: .25, stepMin: .55, stepT: .24, flK: 150, flC: 12 }, scene);
+  rig.hinge = true; // his elbows bend one way only
   const FUR = 0xb8824c, DK = 0x2b1b11, skin = std(0x4d3423, { roughness: .95 }), hide = std(0x5f4128, { roughness: 1 }), muzzle = std(0x33231a), bone = std(0xe0d5b8, { roughness: .6 }), gum = std(0x7a2323, { roughness: .5 }), rope = std(0x6b5535), rag = std(0x5b2320, { side: T.DoubleSide });
   const mats = [];
   // hips, belt of skulls, loincloth
@@ -164,9 +165,9 @@ export function makeGnoll(scene) {
   // torn-open flank, hidden until it is badly hurt
   const ribs = new T.Group(); ribs.position.set(.4, .02, .2); ribs.rotation.y = 1.05; rig.chest.add(ribs); ribs.visible = false; add(ribs, sph(.2), raw, 0, 0, 0, 0, 0, 0, [1.05, 1.25, .42]); add(ribs, sph(.13), std(0x250405, { roughness: .35 }), 0, 0, .05, 0, 0, 0, [1.1, 1.3, .36]);
   for (let i = 0; i < 4; i++) add(ribs, new T.TorusGeometry(.17, .021, 6, 12, 2.3), bone, 0, .15 - i * .1, -.055, Math.PI / 2, 0, .42 + (i % 2) * .08);
-  rig.jaw.position.set(0, -.04, .16); if (first) { add(rig.jaw, box(.15, .05, .34), muzzle, 0, -.04, .17); add(rig.jaw, box(.09, .02, .28), gum, 0, -.008, .17); } const maw = first ? null : makeMouth(H, rig.jaw);
+  rig.jaw.position.set(0, -.04, .16); if (first) { add(rig.jaw, box(.15, .05, .34), muzzle, 0, -.04, .17); add(rig.jaw, box(.09, .02, .28), gum, 0, -.008, .17); } const maw = first ? null : makeMouth(H, rig.jaw); if (!first && JAW !== 'old') rig.gape = .8;
   if (first) for (const s of [1, -1]) for (let i = 0; i < 4; i++) add(rig.jaw, new T.ConeGeometry(.016, i ? .06 : .11, 5), bone, s * .058, .015, .31 - i * .07);
-  mats.push(fur(rig.jaw, { n: 60, e: [.09, .05, .17], at: [0, -.05, .14], len: .14, color: 0x5a3c22, comb: [0, -1, -.4], keep: n => n.y < 0 }));
+  mats.push(fur(rig.jaw, JAW === 'old' ? { n: 60, e: [.09, .05, .17], at: [0, -.05, .14], len: .14, color: 0x5a3c22, comb: [0, -1, -.4], keep: n => n.y < 0 } : { n: 190, e: [.125, .095, .22], at: [0, -.03, .13], len: .1, w: .032, color: 0x6e4a2a, comb: [0, -.45, -1], lift: .4, keep: n => n.y < -.12 && n.z < .8 }));
   // limbs
   const claws = [], broken = [], fingers = [], toes = [], nail = std(0x1c1714, { roughness: .35 }), handSkin = new T.MeshStandardMaterial({ vertexColors: true, roughness: .82, side: T.DoubleSide }); if (HANDS !== 'old') mats.push(handSkin);
   rig.side.forEach((f, i) => {

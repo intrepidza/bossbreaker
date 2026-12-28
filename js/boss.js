@@ -27,7 +27,7 @@ const DEFS = {
   flurry: { name: 'Rapid claws', tell: [.5, 'amber'], voice: [.05, () => sfx.snarl(.8)], tremble: [.25, .84, .03], track: [[0, .85, 4], [.85, 2, 1.5]],
     hits: [...FL.map((t, i) => ({ t: [t - .06, t + .075], part: i % 2 ? 'L' : 'R', dmg: 11, kind: 'light', post: 9 })), { t: [2.5, 2.64], part: 'both', dmg: 24, kind: 'heavy', post: 20 }],
     move: [...FL.map(t => [t - .13, t + .06, 1.15, 1.75]), [2.38, 2.6, 1.8, 1.7]],
-    keys: [[0, { _: 1 }], [.42, { hy: -.38, hp: .5, cp: .2, np: -.12, jw: .65, ...arms(1.25, 1.75, -.35, .3, .7, 0) }], [.84, { hy: -.46, hp: .46, cp: .12, jw: .8, ...arms(1.3, 1.95, -.45, .3, .8, 0) }],
+    keys: [[0, { _: 1 }], [.42, { hy: -.38, hp: .5, cp: .2, np: -.12, jw: .65, ...arms(1.25, 1.75, -.12, .3, .7, 0) }], [.84, { hy: -.46, hp: .46, cp: .12, jw: .8, ...arms(1.3, 1.95, -.15, .3, .8, 0) }],
       ...FL.flatMap((t, i) => swipe(i % 2 ? -1 : 1, t, .065, i % 3 === 2 ? 1 : 0)),
       [2.3, { hy: -.02, hp: .02, hw: 0, cw: 0, cp: 0, np: .1, jw: .8, ...arms(1.15, 2.85, -.2, .1, .8, -.2) }], [2.46, { hp: -.06, ...arms(1.18, 2.9, -.3, .1, .8, -.3) }],
       [2.55, { hy: -.3, hp: .5, cp: .5, ...arms(.5, 1.6, 1.7, 0, 0, .5) }], [2.63, { hy: -.5, hp: .62, cp: .62, np: .15, ...arms(-.25, .7, 1.35, -.5, -.4, 0) }], [2.95, { jw: .45 }],
@@ -94,13 +94,13 @@ const DEFS = {
   roar: { name: 'Stunning roar', tell: [.14, 'red'], red: 1, voice: [.3, () => sfx.inhale()], tremble: [.35, .84, .03], track: [[0, .46, 3.6]], cone: { at: .1, t: [.88, 1.34], r: 6.6, half: .56 },
     ev: [[.88, b => { sfx.roar(); b.g.shake(1); }], ...[.88, .98, 1.08, 1.18, 1.28].map(t => [t, b => b.wave()])],
     keys: [[0, { _: 1 }], [.12, { hy: -.05, hz: -.2, hp: .05, cp: -.05, np: -.35, cr: .2, ...arms(1.0, 1.5, .5) }], [.6, { hy: .06, hz: -.3, hp: -.22, cp: -.35, cr: 0, np: -.55, jw: .45, ...arms(1.15, 1.35, -.5, .2, 0, 0) }], [.8, { hz: -.34, np: -.6 }],
-      [.9, { hy: -.3, hz: .25, hp: .55, cp: .32, np: -.05, jw: 1.3, ...arms(1.4, 1.0, .1, .5, .2, .2) }], [1.36, { np: 0 }], [1.55, { jw: .5 }], [2.1, { _: 1 }]] },
+      [.9, { hy: -.3, hz: .25, hp: .55, cp: .32, np: -.05, jw: 1.3, ...arms(1.25, 1.2, 1.3, .35, .4, .1) }], [1.36, { np: 0 }], [1.55, { jw: .5 }], [2.1, { _: 1 }]] },
   // short stun from a shield charge; breaks off whatever he was doing
   daze: { name: 'Dazed', keys: [[0, { _: 1 }], [.1, { hy: -.02, hz: -.25, hp: -.15, cp: -.3, np: -.5, jw: .8, ...arms(1.35, 1.7, -.15) }], [.42, { hy: -.36, hz: -.1, hp: .4, cp: .45, np: .5, jw: .4, ...arms(.8, .75, .7) }], [.95, {}], [1.3, { _: 1 }]] },
   summon: { name: 'Call the pack', tell: [.3, 'amber'], voice: [.72, () => sfx.howl()], tremble: [.75, 2, .025], track: [[0, .5, 2]], ev: [[1.15, b => { b.g.pack.call(); b.g.shake(.4); }]],
     keys: [[0, { _: 1 }], [.45, { hy: -.32, hp: .55, cp: .5, np: .35, ...arms(.6, .75, .85) }], [.8, { hy: .08, hp: -.05, cp: -.25, np: -1.15, jw: .75, ...arms(.95, .95, -.15) }], [1.9, { np: -1.25, jw: .85 }], [2.4, { _: 1 }]] },
   // for the opening shot only: all show, touches nobody
-  taunt: { name: 'Taunt', voice: [.42, () => sfx.roar()], tremble: [.45, 1.45, .035], track: [], ev: [[.45, b => b.g.shake(.8)], [.85, b => b.g.shake(.5)]], keys: [[0, { _: 1 }], [.32, { hy: -.1, hz: -.15, hp: .12, cp: .05, np: -.35, jw: .3, ...arms(.9, 1.0, .35) }], [.52, { hy: -.16, hz: .1, hp: .42, cp: .3, np: -.02, jw: 1.25, ...arms(1.35, 1.1, .1, .4, .2, .2) }], [1.45, { np: .04 }], [1.7, { jw: .5 }], [2.2, { _: 1 }]] },
+  taunt: { name: 'Taunt', voice: [.42, () => sfx.roar()], tremble: [.45, 1.45, .035], track: [], ev: [[.45, b => b.g.shake(.8)], [.85, b => b.g.shake(.5)]], keys: [[0, { _: 1 }], [.32, { hy: -.1, hz: -.15, hp: .12, cp: .05, np: -.35, jw: .3, ...arms(.9, 1.0, .35) }], [.52, { hy: -.16, hz: .1, hp: .42, cp: .3, np: -.02, jw: 1.25, ...arms(1.22, 1.32, 1.3, .35, .45, .1) }], [1.45, { np: .04 }], [1.7, { jw: .5 }], [2.2, { _: 1 }]] },
   // over the fallen knight: one long howl at the sky, touches nobody
   triumph: { name: 'Victory howl', voice: [.62, () => sfx.howl()], tremble: [.66, 2.9, .025], track: [], ev: [[.66, b => b.g.shake(.5)], [1.55, () => sfx.howl(.8)]],
     keys: [[0, { _: 1 }], [.4, { hy: -.34, hp: .55, cp: .5, np: .35, ...arms(.55, .75, .8) }], [.72, { hy: .08, hz: -.08, hp: -.12, cp: -.32, np: -1.15, jw: .85, ...arms(1.25, 1.15, -.35, .4, 0, 0) }], [1.6, { cp: -.38, np: -1.25, jw: .7 }], [2.75, { np: -1.2, jw: .9 }], [3.4, { _: 1 }]] },
@@ -193,7 +193,7 @@ export class Boss {
     if (this.state === 'laugh' && this.t > .3 && this.t < 2.2) { const q = Math.sin((this.t - .34) / .165 * Math.PI * 2); p[I.hy] += q * .045; p[I.cp] += q * .07; p[I.np] -= q * .09; p[I.jw] += q * .22; p[I.ry] += q * .09; p[I.ly] += q * .07; p[I.cr] += Math.sin(this.t * 9) * .05; }
     if (this.state === 'enrage') { const u = clamp((this.t - .75) / 1.1); if (this.t > .75 && this.surge > 0) { const q = Math.min(this.surge, this.surgeRate * h); this.surge -= q; this.hp += q; } this.rig.S = 1 + .5 * smooth(u) + Math.sin(u * Math.PI * 5) * .05 * (1 - u); } // swells in heaves
     if (this.state === 'stagger' && this.t > .9) p[I.cp] += Math.sin(this.t * 5) * .05;
-    this.breathe(p, h); R.apply(p, h); this.tail.rotation.z = Math.sin(tm * 2.6) * .35; if (this.clip) this.checkHits();
+    this.breathe(p, h); for (const s of [0, 1]) R.side[s].strike = this.striking(this.clip, this.t, s); R.apply(p, h); this.tail.rotation.z = Math.sin(tm * 2.6) * .35; if (this.clip) this.checkHits();
     if (P.state === 'held') { this.palm[1].getWorldPosition(v1); this.tips[1].getWorldPosition(v2); v1.lerp(v2, .5); P.carry(v1.x, v1.y - 1.38, v1.z, Math.atan2(this.pos.x - v1.x, this.pos.z - v1.z)); }
     this.eyeFlash = Math.max(0, this.eyeFlash - h * 1.7);
   }
@@ -313,6 +313,8 @@ export class Boss {
       onThud: p => { sfx.slam(); g.shake(.9 * Z); g.fx.dust(p.x, p.z, 34, 4.5, .9, .5); g.fx.rocks(p.x, p.z, 12, 4); g.fx.blood(p.clone(), V(0, .5, 0), 90); } }); g.fx.clear(); sfx.die(); g.pack.scatter(); g.slow(.25, 1.1); /* the knight fell first: no victory */ }
   struck(big) { sfx.splat(big); sfx.flesh(big); } // what a blow on him sounds like
   addPosture(n) { if (this.guard > 0 || ['stagger', 'howl', 'die', 'throw', 'enrage'].includes(this.state)) return; this.posture += n; this.postT = 2.5; if (this.posture >= 100 && !this.air) { this.posture = 100; this.pos.y = 0; this.riposted = false; this.queue = []; this.act('stagger', .08); if (this.dec) this.dec.dead = true; this.cry('yelp'); this.g.stop(.16); this.g.slow(.35, .45); this.g.note('Staggered! Light attack up close'); } }
+  // 1 while that hand's claws (0 left, 1 right) can land, easing in and out just before and after: then they point exactly as the move was drawn (see rig.js)
+  striking(c, t, s) { let k = 0; if (c?.hits) for (const H of c.hits) if (H.part === 'both' || H.part === 'LR'[s]) k = Math.max(k, 1 - Math.max(0, H.t[0] - .06 - t, t - H.t[1] - .06) / .12); return smooth(k); }
   checkHits() {
     const c = this.clip, P = this.g.player; if (!c.hits) return;
     c.hits.forEach((H, i) => {

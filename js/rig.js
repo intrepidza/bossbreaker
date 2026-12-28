@@ -102,7 +102,24 @@ export function segDist(p1, q1, p2, q2, out) {
   return s1.distanceTo(s2);
 }
 
+// Where an elbow should be, for a rig with hinge set. The hand is already placed, so the elbow can only sit somewhere on a circle round the line from shoulder to hand;
+// this picks the spot where the forearm folds the way an elbow really does, close to where it was a moment ago and to the usual one (pole). All of it is worked out in the chest's own space.
+const _i = new T.Matrix4(), _a = V(), _l = V(), _g = V(), _w = V(), _k = V(), _h = V();
+export function hinge(pole, a, t, l1, l2, chest, f, h, claw) {
+  _i.copy(chest).invert(); _a.copy(a).applyMatrix4(_i); _l.copy(t).applyMatrix4(_i).sub(_a); const D = clamp(_l.length(), Math.abs(l1 - l2) + .02, l1 + l2 - .002); _l.normalize();
+  const c = clamp((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1), r = Math.sqrt(1 - c * c), was = f.elbow, K = .02 / Math.max(h, .002);
+  _g.copy(pole).transformDirection(_i); _g.addScaledVector(_l, -_g.dot(_l)); if (_g.lengthSq() < 1e-6) return pole; _g.normalize(); _w.crossVectors(_l, _g);
+  _h.copy(claw).transformDirection(_i);
+  const cost = q => { const C = Math.cos(q), S = Math.sin(q), x = _g.x * C + _w.x * S, y = _g.y * C + _w.y * S, z = _g.z * C + _w.z * S, ux = _l.x * c + x * r, uy = _l.y * c + y * r, uz = _l.z * c + z * r; // u: along the upper arm
+    const m = uz / Math.max(.05, 1 - uy), k = l1 * r / l2, lx = _l.x * (D - c * l1) / l2 - x * k, ly = _l.y * (D - c * l1) / l2 - y * k, lz = _l.z * (D - c * l1) / l2 - z * k, on = lx * ux + ly * uy + lz * uz, back = (lx - on * ux) * m * ux + (ly - on * uy) * m * (uy - 1) - (lz - on * uz) * (1 - m * uz); // how far the forearm folds the wrong way
+    const over = 1 - smooth((uy - .45) / .4), bad = Math.max(0, back + .1) * over, e = f.s * (_a.x + ux * l1), into = Math.max(0, .42 - e); const bent = Math.max(0, .5 - lx * _h.x - ly * _h.y - lz * _h.z); /* and the wrist does not fold double */ const wing = Math.max(0, uy - Math.max(0, _l.y) - .1); /* nor does the elbow ride up over the shoulder with the hand hanging from it */ let v = 4 * bad * bad + 3 * wing * wing + 1.2 * bent * bent + .3 * (1 - C) + 2 * into * into; // raised overhead, an arm does fold back; and an elbow keeps out of the ribs
+    if (was) v += K * ((_a.x + ux * l1 - was.x) ** 2 + (_a.y + uy * l1 - was.y) ** 2 + (_a.z + uz * l1 - was.z) ** 2); return v; };
+  let best = 0, low = Infinity; for (let i = 0; i < 24; i++) { const q = i * Math.PI / 12, v = cost(q); if (v < low) { low = v; best = q; } } for (let d = Math.PI / 24; d > .002; d /= 2) for (const q of [best - d, best + d]) { const v = cost(q); if (v < low) { low = v; best = q; } }
+  _k.copy(_g).multiplyScalar(Math.cos(best)).addScaledVector(_w, Math.sin(best)); (f.elbow ||= V()).copy(_a).addScaledVector(_l, c * l1).addScaledVector(_k, r * l1); return pole.copy(_k).transformDirection(chest);
+}
+
 // ---------- rig ----------
+const WRIST = .95, _k4 = new T.Quaternion();
 const X = V(1, 0, 0), Y = V(0, 1, 0), a0 = V(), a1 = V(), a2 = V(), a3 = V(), pole = V();
 export class Rig {
   constructor(D, scene) {
@@ -187,15 +204,17 @@ export class Rig {
     this.chest.quaternion.setFromEuler(_e.set(p[I.cp] + F.p * .8, p[I.cw] + F.y * .8, p[I.cr] + F.r * .8));
     this.neck.quaternion.copy(this.hips.quaternion).multiply(this.chest.quaternion).invert()
       .multiply(_q.setFromEuler(_e.set(p[I.np] + F.p * 1.3, p[I.nw] + F.y * 1.2, p[I.nr] + F.r)));
-    this.jaw.rotation.x = p[I.jw];
+    this.jaw.rotation.x = p[I.jw] * (this.gape || 1); /* gape: under 1 for a jaw too heavy to swing right down */
     if (this.lung !== undefined) { const l = this.lung; this.chest.scale.set(1 + l * .085, 1 + l * .04, 1 + l * .15); this.neck.scale.set(1 / this.chest.scale.x, 1 / this.chest.scale.y, 1 / this.chest.scale.z); } // ribcage fills; the head keeps its size
     this.hips.updateMatrix(); this.chest.updateMatrix(); this.chestM.multiplyMatrices(this.hips.matrix, this.chest.matrix);
     for (const f of this.side) {
       const L = f.s > 0, o = L ? I.lx : I.rx, q = L ? I.sx : I.bx;
       a0.set(f.s * D.shW, D.shY, D.shZ || 0).applyMatrix4(this.chestM);
       a1.set(p[o] + F.y * .25, p[o + 1] - Math.abs(F.p) * .1, p[o + 2] + F.p * .3);
-      const e = ik2(a0, a1, D.ua * (f.long || 1), D.fa * (f.long || 1), /* long: an arm that has outgrown the other */ pole.set(f.s * .75, -1, -.45), f.ua, f.fa);
-      f.hand.position.copy(e); a2.set(p[q], p[q + 1], p[q + 2]); a3.set(0, 1, 0).applyQuaternion(f.fa.quaternion);
+      pole.set(f.s * .75, -1, -.45); const l1 = D.ua * (f.long || 1), l2 = D.fa * (f.long || 1); /* long: an arm that has outgrown the other */ let e = ik2(a0, a1, l1, l2, pole, f.ua, f.fa);
+      if (this.hinge) { a3.set(0, 1, 0).applyQuaternion(f.fa.quaternion); a3.add(a2.set(p[q], p[q + 1], p[q + 2])).normalize(); hinge(pole, a0, a1, l1, l2, this.chestM, f, h, a3); e = ik2(a0, a1, l1, l2, pole, f.ua, f.fa);
+        a2.set(0, 1, 0).applyQuaternion(f.fa.quaternion); const w = a2.angleTo(a3), k = (1 - (f.strike || 0)) * clamp((w - WRIST) / Math.max(w, .01)); if (k > 0) { _q.setFromUnitVectors(a3, a2); a3.applyQuaternion(_q.slerp(_k4.identity(), 1 - k)); } } // while he strikes, his claws point exactly where the move was drawn to point them, so what they hit does not change; otherwise a wrist bends only so far
+      f.hand.position.copy(e); if (this.hinge) a2.set(0, 0, 0); else a2.set(p[q], p[q + 1], p[q + 2]); if (!this.hinge) a3.set(0, 1, 0).applyQuaternion(f.fa.quaternion);
       if (D.claws) basisY(f.hand, a2.add(a3), pole.set(-f.s * .6, -.7, -.45));
       else if (L) basisZ(f.hand, a2, Y);
       else { const k = this.inline || 0; if (k > 0) { a2.normalize().lerp(a3, k); a3.lerp(X, k); } basisY(f.hand, a2, a3); } // inline: 1 = blade carries on in a straight line from the forearm
