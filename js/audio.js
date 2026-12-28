@@ -88,6 +88,7 @@ const r = (a, b) => a + Math.random() * (b - a);
 // audio/sfx/flesh1.wav, flesh2.wav ... n = how many there are. Replace a file under the same name and it just works: silence at the
 // front is skipped, the volume is evened out and long tails fade, all here, never in the file. A missing file falls back to the synth.
 // at: share of the peak that counts as the start; max: seconds kept; db: loudness of the loudest moment; top: highest peak allowed, for clips with a sharp click in them; solo: a new one fades out the last; plain: a single file with no number in its name; loop: the file is a seamless loop, so it is cut at its quietest point instead of its ends
+// bed: used instead of db for a steady sound: levelled by its middle loudness, so one stray snap in a quiet take does not keep all of it too quiet; air: how much its crackle is lifted, in dB; swell: it grows for this many seconds, then gets out of the way
 // ext: the file type, if it is not a .wav; only: the numbers to use, if not all of them
 // voice: Skarn has one throat. A sound of higher or equal rank cuts off the one before; a lower one is swallowed, so a grunt never hides a warning.
 // Listed in the order they are fetched: what is heard first and most often comes first.
@@ -111,7 +112,8 @@ const BANK = {
   parry: { n: 4, at: .3, max: 1, db: -15 },
   slam: { n: 4, at: .4, max: 2.4, db: -13, solo: true },
   yelp: { n: 4, at: .25, max: .5, db: -17, voice: 3 },
-  fire: { n: 4, at: .2, max: 1.9, db: -16 },
+  // the fire vents in Skarn's arena: the warning, then two layers of the column of fire. (The old fire1-4.wav are still in the folder, unused)
+  ventWarn: { n: 4, at: .03, max: 1.48, bed: -21, air: 12, swell: 1.25, ext: 'mp3' }, ventBurst: { n: 4, at: .1, max: 2, db: -13, ext: 'mp3' }, bonfire: { n: 4, at: .03, max: 2, bed: -18, air: 9, ext: 'mp3' },
   thunder: { n: 4, at: .3, max: 2.6, db: -12, solo: true },
   burst: { n: 4, at: .3, max: .9, db: -13 },
   laugh: { n: 4, at: .2, max: 2, db: -17, voice: 3 },
@@ -136,12 +138,17 @@ const BANK = {
 };
 let throat = null;
 const loadBank = async () => { // a few at a time and in the order listed, so what is needed first, and the music, are not stuck behind thirty megabytes of the rest
-  const jobs = Object.entries(BANK).flatMap(([name, B]) => { B.takes = []; return Array.from({ length: B.n }, (_, i) => i).filter(i => !B.only || B.only.includes(i + 1)).map(i => async () => { try { const d = await ac.decodeAudioData(await grab(`audio/sfx/${name}${B.plain ? '' : i + 1}.${B.ext || 'wav'}`)); B.takes.push({ ...measure(B.loop ? recut(d) : d, B), no: i + 1 }); } catch { /* the synth stands in */ } }); }), t0 = performance.now(), wait = () => new Promise(q => setTimeout(q, 100));
+  const jobs = Object.entries(BANK).flatMap(([name, B]) => { B.takes = []; return Array.from({ length: B.n }, (_, i) => i).filter(i => !B.only || B.only.includes(i + 1)).map(i => async () => { try { const d = await ac.decodeAudioData(await grab(`audio/sfx/${name}${B.plain ? '' : i + 1}.${B.ext || 'wav'}`)); const M = measure(B.loop ? recut(d) : B.bed ? await even(d, B) : d, B); if (B.bed) M.gain = 1; B.takes.push({ ...M, no: i + 1 }); } catch { /* the synth stands in */ } }); }), t0 = performance.now(), wait = () => new Promise(q => setTimeout(q, 100));
   await Promise.all(Array.from({ length: 10 }, async (_, w) => { while (jobs.length) { if (w > 3 && !heard && performance.now() - t0 < 8000) { await wait(); continue; } await jobs.shift()?.(); } }));
 };
 function recut(buf) { // turns a loop round so that it starts and ends in its quietest moment: one whole whoosh, ready to overlap with the next
   const n = buf.length, sr = buf.sampleRate, w = sr * .06 | 0, d0 = buf.getChannelData(0); let low = 1e9, cut = 0; for (let i = 0; i < n; i += w >> 2) { let q = 0; for (let j = 0; j < w; j++) q += d0[(i + j) % n] ** 2; if (q < low) { low = q; cut = (i + (w >> 1)) % n; } }
   const out = ac.createBuffer(buf.numberOfChannels, n, sr), ease = sr * .006 | 0; for (let c = 0; c < buf.numberOfChannels; c++) { const a = buf.getChannelData(c), b = out.getChannelData(c), step = a[n - 1] - a[0]; for (let i = 0; i < n; i++) { const k = (i + cut) % n; b[i] = a[k] + (k < ease ? step * (1 - k / ease) : 0); } } return out; // the small jump at the old join is smoothed away
+}
+async function even(buf, { bed, air }) { // levels a steady sound and brings its crackle forward without adding hiss
+  const sr = buf.sampleRate, oc = new OfflineAudioContext(1, buf.length, sr), s = oc.createBufferSource(); s.buffer = buf; let n = s; for (const [type, f, q, gain] of [['highpass', 55, 1, 0], ['peaking', 1900, .55, air], ['lowpass', 5500, .5, 0]]) { const b = oc.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = gain; n.connect(b); n = b; } n.connect(oc.destination); s.start();
+  const x = (await oc.startRendering()).getChannelData(0), w = sr / 10 | 0, L = []; for (let i = 0; i + w <= x.length; i += w) { let e = 0; for (let j = i; j < i + w; j++) e += x[j] ** 2; L.push(Math.sqrt(e / w)); }
+  const g = 10 ** (bed / 20) / L.sort((a, b) => a - b)[L.length >> 1], out = ac.createBuffer(1, x.length, sr), y = out.getChannelData(0); for (let i = 0; i < x.length; i++) y[i] = .55 * Math.tanh(x[i] * g / .55); return out; // a snap may stand out, but not hurt
 }
 function measure(buf, B) { // where the sound starts and ends, and the gain that brings it to B.db
   const n = buf.length, sr = buf.sampleRate, x = new Float32Array(n); for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / buf.numberOfChannels; }
@@ -151,8 +158,8 @@ function measure(buf, B) { // where the sound starts and ends, and the gain that
 }
 function rec(name, k = 1, rate = 1, dur = 9, rank = BANK[name].voice) { // plays one of the takes, never the same twice running; false if there are none
   const B = BANK[name]; if (!ac || !B.takes?.length) return false; if (rank !== undefined && throat && throat.rank > rank) return true; let q; do q = B.takes[Math.random() * B.takes.length | 0]; while (q === B.last && B.takes.length > 1); B.last = q; if (!B.plain) rate *= r(.96, 1.04);
-  const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime, T = Math.min(dur, q.len / rate), fade = Math.min(.35, T * .3), v = q.gain * k; s.buffer = q.buf; s.playbackRate.value = rate; s.connect(g); g.connect(out);
-  g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .003); g.gain.setValueAtTime(v, t + T - fade); g.gain.linearRampToValueAtTime(0, t + T); s.start(t, q.from); s.stop(t + T + .02);
+  const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime, T = Math.min(dur, q.len / rate, B.swell ? B.swell + .15 : 9), fade = B.swell ? .15 : Math.min(.35, T * .3), v = q.gain * k; s.buffer = q.buf; s.playbackRate.value = rate; s.connect(g); g.connect(out);
+  g.gain.setValueAtTime(.0001, t); if (B.swell) { g.gain.linearRampToValueAtTime(v * .45, t + .03); g.gain.linearRampToValueAtTime(v, t + B.swell * .85); } else g.gain.linearRampToValueAtTime(v, t + .003); g.gain.setValueAtTime(v, t + T - fade); g.gain.linearRampToValueAtTime(0, t + T); s.start(t, q.from); s.stop(t + T + .02);
   const hush = o => { if (!o) return; o.g.gain.cancelScheduledValues(t); o.g.gain.setTargetAtTime(0, t, .05); o.s.stop(t + .3); }, me = { s, g, rank, name };
   if (B.solo) { hush(B.now); B.now = me; } if (rank !== undefined) { if (!(B.layer && throat?.name === name)) hush(throat); throat = me; }
   s.onended = () => { if (B.now === me) B.now = null; if (throat === me) throat = null; };
@@ -269,8 +276,9 @@ export const sfx = {
   rear: (d = .9) => rec('rear', 1, 1, d * 1.15) || voice(70, 120, 185, .75, d, 33, 760),
   howl: (k = 1) => { if (rec('howl', 1, k)) return; voice(120 * k, 340 * k, 210 * k, .9, 1.7, 17, 900); voice(90 * k, 255 * k, 130 * k, .6, 1.8, 29, 650); },
   giggle: i => { if (BANK.laugh.takes?.length) { if (!i) rec('laugh'); return; } /* one recording covers the whole laugh */ const p = [1, 1.12, 1.25, 1.42, 1.6, 1.5, 1.7, 1.45, 1.3, 1.1, .95][i % 11] * r(.97, 1.04); voice(330 * p, 470 * p, 250 * p, .62, .15, 34, 1250); tone('triangle', 520 * p, 330 * p, .07, .01, .11); },
-  hiss: () => { noise('highpass', 2600, 5200, .8, .16, .5, .75); noise('lowpass', 160, 420, 1, .4, .8, .45); },
-  fire: () => { if (rec('fire')) return; noise('lowpass', 1500, 320, .7, .75, .05, 1.65); noise('bandpass', 420, 190, .8, .6, .03, 1.5); tone('sine', 70, 34, .6, .01, .5); },
+  // a vent warning (js/vents.js), then its fire. A burst dies away in a second and the column stands for 1.7, so the bonfire carries it on. Tim's choice, version C in dev/vents.html
+  hiss: () => { if (rec('ventWarn')) return; noise('highpass', 2600, 5200, .8, .16, .5, .75); noise('lowpass', 160, 420, 1, .4, .8, .45); },
+  fire: () => { const lit = rec('ventBurst', .45, 1, 1.95); if (rec('bonfire', .95, 1, 1.95) || lit) return; noise('lowpass', 1500, 320, .7, .75, .05, 1.65); noise('bandpass', 420, 190, .8, .6, .03, 1.5); tone('sine', 70, 34, .6, .01, .5); },
   douse: () => { noise('highpass', 5200, 1400, .8, .34, .01, .7); noise('lowpass', 700, 160, .8, .4, .004, .25); },
   burn: () => { noise('highpass', 3800, 1800, .8, .35, .004, .2); noise('lowpass', 900, 200, .8, .5, .002, .15); },
   yip: p => voice(430 * p, 690 * p, 380 * p, .4, .13, 38, 1700),
