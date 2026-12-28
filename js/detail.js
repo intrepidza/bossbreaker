@@ -100,20 +100,21 @@ export function detailKnight(rig, { steel, dark, cloth, leather, mail, sword, sh
   // helm: gold edges, studs, neck guard, hinges (helm.js). The studs are their own piece, to keep the count
   const T4 = trim(); for (const [list, m] of [[T4.gold, gold], [T4.studs, gold], [T4.nape, shell], [T4.hinges, dark]]) S(rig.neck, g => list.forEach(q => put(g, q, m))).forEach(q => { q.userData.stiff = STIFF; });
   const feathers = S(plume.parent, g => { for (let i = 0; i < 6; i++) { const u = i / 5; put(g, cone(.03 - u * .008, .24 + u * .1, 5), cloth, Math.sin(i * 2.4) * .022, .3 - u * .07, -.1 - u * .15, -1.75 - u * .5, 0, Math.sin(i * 2.4) * .14, [.55, 1, 1.25]); } });
-  // cuirass: collar, keel, flutes, arm-hole rims, waist hoops, sword belt, all laid on the steel (cuirass.js)
+  // cuirass: collar, flutes, arm-hole rims, hoops behind, sword belt, all laid on the steel (cuirass.js, which also makes the front plates)
   S(rig.chest, g => {
     const run = (n, f, r, m, k = 5) => { let p = null; for (let i = 0; i <= n; i++) { const q = f(i / n); if (p) rod(g, p, q, r, r, m, k); p = q; } };
-    ring(g, .112, .014, steel, .385, 1.05, .95); ring(g, .125, .008, gold, .362, 1.1, .98); run(8, u => skin(0, lerp(.33, .03, u), .011), .01, steel);
+    ring(g, .112, .014, steel, .385, 1.05, .95); ring(g, .125, .008, gold, .362, 1.1, .98);
     for (const s of [1, -1]) {
-      put(g, new T.TorusGeometry(.082, .01, 5, 14), gold, s * .206, .3, 0, 0, Math.PI / 2, 0, [1, 1.08, 1]); for (let i = 0; i < 4; i++) { const q = skin(s * .38, .1 + i * .055, .001); rivet(g, q.x, q.y, q.z, .007); }
-      run(8, u => skin(s * lerp(.75, Math.PI - .75, u), .345, .008), .015, leather); { const q = skin(s * .75, .335, .02); put(g, box(.036, .03, .012), gold, q.x, q.y, q.z, -.7, s * .6); } for (let i = 0; i < 2; i++) put(g, box(.026, .02, .1), leather, s * (skin(Math.PI / 2, .1 + i * .08).x - .006), .1 + i * .08, 0);
+      put(g, new T.TorusGeometry(.082, .01, 5, 14), gold, s * .206, .3, 0, 0, Math.PI / 2, 0, [1, 1.08, 1]);
+      run(4, u => skin(s * lerp(Math.PI / 2, Math.PI - .75, u), .345, .008), .015, leather); for (let i = 0; i < 2; i++) put(g, box(.026, .02, .05), leather, s * (skin(Math.PI / 2, .1 + i * .08).x - .006), .1 + i * .08, -.025);
       for (const [a0, a1, y1] of [[.13, .3, .3], [.3, .68, .285], [.48, 1.02, .25]]) run(9, u => skin(Math.PI + s * lerp(a0, a1, u), lerp(crest(Math.PI + a0) - .004, y1, u), -.0005), .0038, steel); // flutes fanning up over the shoulder blade
       run(16, u => skin(Math.PI + s * u * (EDGE[1] - Math.PI), crest(Math.PI + s * u * (EDGE[1] - Math.PI)), .009), .0045, gold); for (const u of [.22, .5, .8]) { const a = Math.PI + s * u * (EDGE[1] - Math.PI), q = skin(a, crest(a) - .018, .009); rivet(g, q.x, q.y, q.z, .006); }
     }
     for (let i = 2; i >= 0; i--) put(g, hoop(.05 - i * .034, .004 - i * .034), shell);
     // baldric, front and back
-    for (const back of [0, 1]) run(18, u => { const a = lerp(1.45, -1.4, u); return skin(back ? Math.PI - a : a, lerp(.34, .03, u), back ? lerp(.002, .015, clamp(u * 1.8)) : .012); }, back ? .0125 : .0155, leather, 6);
-    { const q = skin(.1, .2, .026), m = put(g, box(.042, .036, .014), gold, q.x, q.y, q.z, 0, .1, -.7); m.castShadow = true; }
+    run(18, u => skin(Math.PI - lerp(1.45, -1.4, u), lerp(.34, .03, u), lerp(.002, .015, clamp(u * 1.8))), .0125, leather, 6);
+    put(g, new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({ length: 17 }, (_, i) => skin(lerp(1.45, -1.4, i / 16), lerp(.34, .03, i / 16), .02))), 34, .0145, 6), leather);
+    { const q = skin(.1, .2, .035), m = put(g, box(.042, .036, .014), gold, q.x, q.y, q.z, 0, .1, -.7); m.castShadow = true; }
   });
   // hips: buckle, leather strips, pouches, dagger
   S(rig.hips, g => {

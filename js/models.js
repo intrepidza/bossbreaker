@@ -9,7 +9,7 @@ import { FLOOR, SCALE, detailFloor } from './floor.js';
 import { EARS, makeEars } from './ears.js';
 import { MOUTH, JAW, makeMouth } from './mouth.js';
 import { HANDS, makeHand } from './hands.js';
-import { body, back } from './cuirass.js';
+import { body, back, front } from './cuirass.js';
 import { plates, cloth as flapOf, follow } from './hips.js';
 import { fist, clench } from './gauntlet.js';
 import { helm } from './helm.js';
@@ -36,7 +36,7 @@ export function makeKnight(scene) {
   const tassets = plates(rig, steel); // hips.js
   // torso
   add(rig.chest, body(), steel); add(rig.chest, back(), steel); // as many pieces as ever: a saved replay counts them (tape.js, kind)
-  add(rig.chest, box(.02, .3, .03), dark, 0, .16, .142); add(rig.chest, cyl(.085, .13, .1), mail, 0, .38);
+  { const painted = steel.clone(); painted.vertexColors = true; painted.color.set(0xffffff); painted.side = T.DoubleSide; /* seen from inside at the waist */ add(rig.chest, front(), painted); } add(rig.chest, cyl(.085, .13, .1), mail, 0, .38);
   // helm
   const h = rig.neck; h.add(...helm(steel)); // helm.js
   const plume = add(h, new T.ConeGeometry(.055, .36, 7), cloth, 0, .27, -.19, -2.1); plume.scale.set(.6, 1, 1.2);
