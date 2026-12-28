@@ -118,6 +118,15 @@ export function hinge(pole, a, t, l1, l2, chest, f, h, claw) {
   _k.copy(_g).multiplyScalar(Math.cos(best)).addScaledVector(_w, Math.sin(best)); (f.elbow ||= V()).copy(_a).addScaledVector(_l, c * l1).addScaledVector(_k, r * l1); return pole.copy(_k).transformDirection(chest);
 }
 
+// A shield is strapped along the forearm, so the arm has to stay behind it: turns the shield only as far as it must so that the elbow is on its back side, and not straight out behind it either.
+const SNUG = [.2, .85], _n = V(), _u = V(), _o = V(), _s = new T.Quaternion(); // how far the elbow stands off the back of the shield: 0 is flat along it, 1 straight out behind
+function strapped(f, chest, k) {
+  _u.set(0, 1, 0).applyQuaternion(f.fa.quaternion); _n.set(0, 0, 1).applyQuaternion(f.hand.quaternion); const d = _n.dot(_u), w = clamp(d, ...SNUG); if (w === d) return;
+  _o.set(1, 0, 0).transformDirection(chest); _o.addScaledVector(_u, -_o.dot(_u)); // when in doubt it turns to face outwards, away from him
+  _n.addScaledVector(_u, -d).addScaledVector(_o, Math.max(0, SNUG[0] - d)).normalize().multiplyScalar(Math.sqrt(1 - w * w)).addScaledVector(_u, w);
+  _s.copy(f.hand.quaternion); basisZ(f.hand, _n, Y); f.hand.quaternion.copy(_s.slerp(f.hand.quaternion, k));
+}
+
 // ---------- rig ----------
 const WRIST = .95, _k4 = new T.Quaternion();
 const X = V(1, 0, 0), Y = V(0, 1, 0), a0 = V(), a1 = V(), a2 = V(), a3 = V(), pole = V();
@@ -218,7 +227,7 @@ export class Rig {
         a2.set(0, 1, 0).applyQuaternion(f.fa.quaternion); const w = a2.angleTo(a3), k = (1 - (f.strike || 0)) * clamp((w - WRIST) / Math.max(w, .01)); if (k > 0) { _q.setFromUnitVectors(a3, a2); a3.applyQuaternion(_q.slerp(_k4.identity(), 1 - k)); } } // while he strikes, his claws point exactly where the move was drawn to point them, so what they hit does not change; otherwise a wrist bends only so far
       f.hand.position.copy(e); if (this.hinge) a2.set(0, 0, 0); else a2.set(p[q], p[q + 1], p[q + 2]); if (!this.hinge) a3.set(0, 1, 0).applyQuaternion(f.fa.quaternion);
       if (D.claws) basisY(f.hand, a2.add(a3), pole.set(-f.s * .6, -.7, -.45));
-      else if (L) basisZ(f.hand, a2, Y);
+      else if (L) { basisZ(f.hand, a2, Y); if (this.strap > .01) strapped(f, this.chestM, this.strap); }
       else { const k = this.inline || 0; if (k > 0) { a2.normalize().lerp(a3, k); a3.lerp(X, k); } basisY(f.hand, a2, a3); } // inline: 1 = blade carries on in a straight line from the forearm
     }
     // legs
