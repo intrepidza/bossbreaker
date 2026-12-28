@@ -34,13 +34,17 @@ const SCORES = {
 };
 let ending = null;
 let master, on = null; // on: what is playing now
-const fetchTrack = T => T.loading ||= fetch(T.url).then(q => { if (!q.ok) throw 0; return q.arrayBuffer(); }).then(b => ac.decodeAudioData(b)).catch(e => { T.loading = null; throw e; });
+// a file, tried again if the connection hiccups. One that is not there at all is not asked for twice
+const grab = async (url, tries = 3) => { for (let i = 1; ; i++) { try { const q = await fetch(url); if (q.ok) return await q.arrayBuffer(); if (q.status === 404) tries = 0; throw new Error(`${url}: ${q.status}`); } catch (e) { if (i >= tries) throw e; await new Promise(w => setTimeout(w, 700 * i)); } } };
+let heard = false; // whether any music has arrived: until then the effects leave it most of the connection
+const fetchTrack = T => T.loading ||= grab(T.url).finally(() => { heard = true; }).then(b => ac.decodeAudioData(b)).catch(e => { T.loading = null; throw e; });
 function cue() { // keeps a few seconds booked ahead
   if (!on?.song) return; const me = on, { T, song } = me, now = ac.currentTime; if (me.next && me.next > now + 5) return;
   const s = ac.createBufferSource(), at = Math.max(me.next, now + .05); s.buffer = song; s.connect(me.fader); s.start(at, T.lead); me.playing.push(s); s.onended = () => { me.playing = me.playing.filter(q => q !== s); }; me.next = at + song.duration - T.lead - T.overlap;
 }
 setInterval(cue, 1000);
 export const music = {
+  state: '', onstate: null, tell(s) { music.state = s; music.onstate?.(); }, // loading, playing or failed
   get on() { return !!on?.playing.length && ac?.state === 'running'; },
   get track() { return on?.name ?? null; },
   get fighting() { return !!on && on.name !== 'title'; },
@@ -48,9 +52,9 @@ export const music = {
   async play(name) {
     if (!ac || on?.name === name) return; music.stop(); const T = TRACKS[name], me = on = { name, T, fader: ac.createGain(), playing: [], next: 0, song: null };
     if (!master) { master = ac.createGain(); master.gain.value = vol; master.connect(last); } me.fader.connect(master); me.fader.gain.setValueAtTime(0, ac.currentTime);
-    let song; try { song = await fetchTrack(T); } catch { if (on === me) on = null; return; } // no file: simply quiet
+    let song; music.tell('loading'); try { song = await fetchTrack(T); } catch (e) { console.warn('Music could not load.', e); if (on === me) { on = null; music.tell('failed'); } return; }
     if (name === 'title') fetchTrack(TRACKS.fight).catch(() => {}); // have it ready for the fight
-    if (on !== me) return; me.song = song; me.fader.gain.setValueAtTime(0, ac.currentTime); me.fader.gain.linearRampToValueAtTime(T.level, ac.currentTime + T.rise); cue();
+    if (on !== me) return; me.song = song; me.fader.gain.setValueAtTime(0, ac.currentTime); me.fader.gain.linearRampToValueAtTime(T.level, ac.currentTime + T.rise); cue(); music.tell('playing');
   },
   readyEnd(who) { if (ac) fetchTrack(SCORES[who]).catch(() => { }); },
   // now(): seconds into the scene, or nothing once it is over. A file that comes late joins in at the right place
@@ -61,7 +65,7 @@ export const music = {
   endStop(fade = .8) { const e = ending; ending = null; if (!e?.s) return; const t = ac.currentTime, v = e.g.gain.value; e.g.gain.cancelScheduledValues(t); e.g.gain.setValueAtTime(v, t); e.g.gain.linearRampToValueAtTime(0, t + fade); e.s.stop(t + fade + .05); },
   get ending() { return !!ending?.s; },
   stop(fade = 1.6) {
-    if (!on) return; const { fader, playing } = on, t = ac.currentTime, g = fader.gain, v = g.value; on = null; g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.linearRampToValueAtTime(0, t + fade); for (const s of playing) s.stop(t + fade + .05);
+    if (music.state) music.tell(''); if (!on) return; const { fader, playing } = on, t = ac.currentTime, g = fader.gain, v = g.value; on = null; g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.linearRampToValueAtTime(0, t + fade); for (const s of playing) s.stop(t + fade + .05);
   },
 };
 // ---------- spoken lines ----------
@@ -131,7 +135,10 @@ const BANK = {
   bone: { n: 4, at: .4, max: .8, db: -14, ext: 'mp3' }, chop: { n: 4, at: .4, max: .6, db: -14, ext: 'mp3' },
 };
 let throat = null;
-const loadBank = () => Promise.all(Object.entries(BANK).flatMap(([name, B]) => { B.takes = []; return Array.from({ length: B.n }, async (_, i) => { try { const q = await fetch(`audio/sfx/${name}${B.plain ? '' : i + 1}.${B.ext || 'wav'}`); if (!q.ok) return; const d = await ac.decodeAudioData(await q.arrayBuffer()); B.takes.push(measure(B.loop ? recut(d) : d, B)); } catch { /* the synth stands in */ } }); }));
+const loadBank = async () => { // a few at a time and in the order listed, so what is needed first, and the music, are not stuck behind thirty megabytes of the rest
+  const jobs = Object.entries(BANK).flatMap(([name, B]) => { B.takes = []; return Array.from({ length: B.n }, (_, i) => async () => { try { const d = await ac.decodeAudioData(await grab(`audio/sfx/${name}${B.plain ? '' : i + 1}.${B.ext || 'wav'}`)); B.takes.push(measure(B.loop ? recut(d) : d, B)); } catch { /* the synth stands in */ } }); }), t0 = performance.now(), wait = () => new Promise(q => setTimeout(q, 100));
+  await Promise.all(Array.from({ length: 10 }, async (_, w) => { while (jobs.length) { if (w > 3 && !heard && performance.now() - t0 < 8000) { await wait(); continue; } await jobs.shift()?.(); } }));
+};
 function recut(buf) { // turns a loop round so that it starts and ends in its quietest moment: one whole whoosh, ready to overlap with the next
   const n = buf.length, sr = buf.sampleRate, w = sr * .06 | 0, d0 = buf.getChannelData(0); let low = 1e9, cut = 0; for (let i = 0; i < n; i += w >> 2) { let q = 0; for (let j = 0; j < w; j++) q += d0[(i + j) % n] ** 2; if (q < low) { low = q; cut = (i + (w >> 1)) % n; } }
   const out = ac.createBuffer(buf.numberOfChannels, n, sr), ease = sr * .006 | 0; for (let c = 0; c < buf.numberOfChannels; c++) { const a = buf.getChannelData(c), b = out.getChannelData(c), step = a[n - 1] - a[0]; for (let i = 0; i < n; i++) { const k = (i + cut) % n; b[i] = a[k] + (k < ease ? step * (1 - k / ease) : 0); } } return out; // the small jump at the old join is smoothed away
