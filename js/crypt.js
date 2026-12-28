@@ -15,7 +15,7 @@ const DARK = { hemi: .7, moon: 2.7, rim: 2.2, lamp: 58, stone: .36 }; // the cry
 const N = 12, PR = 17.7, TOP = 6.6, RIPS = 22, TOLLS = 5, TAU = Math.PI * 2;
 const lathe = (pts, seg = 20) => new T.LatheGeometry(pts.map(([r, y]) => new T.Vector2(r, y)), seg);
 const tile = (g, u, v) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g; };
-export const RING = { r: [6.2, 14], warn: [1.8, 4], step: .13 }; // the note swells as it goes round, first bell to last: each circle's radius, seconds from circle to blow (more to run, more time), seconds between bells
+export const RING = { r: [6.2, 14], warn: [1.8, 4], at: 16.85 }; // the note swells as it goes round, first circle to last: each one's radius, seconds from circle to blow (more to run, more time); at: how far out they stand
 // materials drawn as a fine mesh of holes wherever they stand between the camera and the point `who`
 export function veil(mats, who) { for (const m of mats) m.onBeforeCompile = s => { s.uniforms.who = who; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 who;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       { vec3 w=(viewMatrix*vec4(who,1.)).xyz, q=-vViewPosition; float L=length(w), on=dot(q,w/L), off=length(q-w/L*on), k=(1.-smoothstep(1.3,2.2,off))*(1.-smoothstep(L-1.1,L-.5,on)); vec2 c=mod(gl_FragCoord.xy,4.); float d=fract(dot(floor(c),vec2(.5,.3125))+.03); if(k*.97>d) discard; }`); }; }
@@ -72,18 +72,21 @@ export class Crypt {
   inLine(x, z, yaw, w) { const s = Math.sin(yaw), k = Math.cos(yaw); let best = null; this.sunk.forEach((q, i) => { const dx = q.x - x, dz = q.z - z, on = dx * s + dz * k, off = Math.abs(dx * k - dz * s); if (on > 2 && off < q.r * .85 + w * .5) { const d = on - Math.sqrt(Math.max(0, q.r * q.r - Math.min(off, q.r) ** 2)) * .9; if (!best || d < best.d) best = { i, d }; } }); return best; }
   // one is struck, and the note is handed from bell to bell right round the wall. Each throws out its red circle, and when its turn comes it sounds, and hurts whoever is still inside
   ringAll(i, late = 0) { // late: seconds to hold off, when the throw has just knocked him down beside it
-    const q = this.sunk[i]; this.hum = 1; sfx.knell(q.p, 1.25); this.ripple(q.x, q.z, 1.7); q.wait = 0; q.hit = 1.5; if (this.rings.length) return false;
-    const way = Math.random() < .5 ? 1 : -1, ang = b => ((Math.atan2(b.x, b.z) - Math.atan2(q.x, q.z)) * way % TAU + TAU * 2) % TAU, L = this.sunk.map(b => [b === q ? 0 : ang(b), b]).sort((a, b) => a[0] - b[0]);
-    this.rings = L.map(([, b], n) => ({ b, x: b.x, z: b.z, r: lerp(...RING.r, n / (L.length - 1)), t: -n * RING.step - late, land: lerp(...RING.warn, n / (L.length - 1)), k: 0, a: 0 })); this.felt = false; for (const b of this.hung) { const u = ang({ x: Math.sin(b.a), z: Math.cos(b.a) }) / TAU; b.wait = late + lerp(...RING.warn, u) + u * RING.step * L.length; b.hit = 1; } return true;
+    const q = this.sunk[i]; this.hum = 1; sfx.wallBell(q.p, 1.25, true, 'struck'); this.ripple(q.x, q.z, 1.7); q.wait = 0; q.hit = 1.5; if (this.rings.length) return false;
+    const way = Math.random() < .5 ? 1 : -1, from = Math.atan2(q.x, q.z), { count, beat } = sfx.wallTune(), ang = b => ((Math.atan2(b.x, b.z) - Math.atan2(q.x, q.z)) * way % TAU + TAU * 2) % TAU, last = count - 1, step = beat - (RING.warn[1] - RING.warn[0]) / last; // step: seconds between circles, so that the blows fall on the beat
+    // one circle for each note of the tune, evenly spaced right round from the bell she struck; the bell nearest to each one sounds it
+    this.rings = Array.from({ length: count }, (_, n) => { const a = from + way * n / count * TAU, x = Math.sin(a) * RING.at, z = Math.cos(a) * RING.at, b = n ? this.sunk.reduce((p, c) => Math.hypot(c.x - x, c.z - z) < Math.hypot(p.x - x, p.z - z) ? c : p) : q; return { b, n, x, z, r: lerp(...RING.r, n / last), t: -n * step - late, land: lerp(...RING.warn, n / last), k: 0, a: 0 }; });
+    const passes = u => late + RING.warn[0] + u * count * beat, sounds = new Set(this.rings.map(r => r.b)); for (const b of this.sunk) if (!sounds.has(b)) { b.wait = passes(ang(b) / TAU); b.hit = .7; } // the rest only rock as it goes by
+    this.felt = false; for (const b of this.hung) { const u = ang({ x: Math.sin(b.a), z: Math.cos(b.a) }) / TAU; b.wait = passes(u); b.hit = 1; } return true;
   }
   // her second stage: one bell somewhere along the wall takes it up by itself. free: only one whose circle leaves this spot alone
-  loneBell(r, warn, free) { const L = this.sunk.filter(b => b !== this.lastLone && b.s > .7 && !(free && Math.hypot(free.x - b.x, free.z - b.z) < r + .6)), b = L[Math.random() * L.length | 0]; if (!b) return; this.lastLone = b; sfx.chime(b.p, .45); this.ripple(b.x, b.z, .9); this.lone.push({ b, x: b.x, z: b.z, r, t: 0, land: warn, k: 0, a: 0, alone: true }); }
+  loneBell(r, warn, free) { const L = this.sunk.filter(b => b !== this.lastLone && b.s > .7 && !(free && Math.hypot(free.x - b.x, free.z - b.z) < r + .6)), b = L[Math.random() * L.length | 0]; if (!b) return; this.lastLone = b; sfx.wallBell(b.p, .45); this.ripple(b.x, b.z, .9); this.lone.push({ b, x: b.x, z: b.z, r, t: 0, land: warn, k: 0, a: 0, alone: true }); }
   resonate(h, hit) {
     for (const q of [...this.rings, ...this.lone]) { const was = q.t; q.t += h; if (was <= 0 && q.t > 0 && !q.off) { q.b.amp = Math.max(q.b.amp, .22); q.b.t = 0; } q.k = Math.min(1, Math.max(0, q.t / q.land)); q.a = q.off || q.done ? q.a - h * 4 : q.t > 0 ? Math.min(1, q.t * 6) : 0; if (q.off || q.done || q.t < q.land) continue;
-      q.done = true; const b = q.b; b.amp = 1.3; b.t = 0; this.hum = Math.max(this.hum, .6); b.s > 1 ? sfx.knell(b.p, .7) : sfx.chime(b.p, .5); this.ripple(q.x, q.z, 1.4); this.g.shake(b.s > 1 ? .22 : .1); this.g.fx.spray(q.x, q.z, 12, 5); if (q.alone) hit(q.x, q.z, q.r); else if (!this.felt && hit(q.x, q.z, q.r)) this.felt = true; }
+      q.done = true; const b = q.b; b.amp = 1.3; b.t = 0; this.hum = Math.max(this.hum, .6); sfx.wallBell(b.p, b.s > 1 ? .7 : .5, b.s > 1, q.n); this.ripple(q.x, q.z, 1.4); this.g.shake(b.s > 1 ? .22 : .1); this.g.fx.spray(q.x, q.z, 12, 5); if (q.alone) hit(q.x, q.z, q.r); else if (!this.felt && hit(q.x, q.z, q.r)) this.felt = true; }
     this.rings = this.rings.filter(q => q.t < 0 && !q.off || q.a > 0); this.lone = this.lone.filter(q => q.a > 0);
   }
-  hush() { for (const q of [...this.rings, ...this.lone]) q.off = true; } // she was broken off: the note dies where it is
+  hush() { for (const q of [...this.rings, ...this.lone]) q.off = true; for (const b of this.sunk) b.wait = -1; } // she was broken off: the note dies where it is
   swingAll(h) { // each rocks at its own rate, small ones quicker, until it settles
     const o = this.o; let any = h === 0; for (const L of [this.sunk, this.hung]) for (const b of L) { if (b.wait >= 0 && (b.wait -= h) < 0) { b.amp = b.hit; b.t = 0; if (b.lean !== undefined && Math.random() < .6) this.ripple(b.x, b.z, .7); } if (b.amp > .004) { any = true; b.t += h; b.amp *= Math.exp(-h * .85); } else b.amp = 0; }
     if (!any && !this.moved) return; this.moved = any && h > 0; const W = b => b.amp ? b.amp * Math.sin(b.t * b.f * 2) : 0;

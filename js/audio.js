@@ -23,7 +23,7 @@ export const audio = {
 const TRACKS = {
   title: { url: 'audio/title.mp3', level: .6, lead: .1, overlap: 1.3, rise: 1 },
   fight: { url: 'audio/fight.mp3', level: .35, lead: .5, overlap: 4.7, rise: .5 },
-  veyra: { url: 'audio/veyra_fight.mp3', level: .57, lead: 0, overlap: 8.2, rise: .1 }, // her opening is loud from the first instant
+  veyra: { url: 'audio/veyra_fight.mp3', level: .8, lead: 0, overlap: 8.2, rise: .1 }, // her opening is loud from the first instant
   orrun: { url: 'audio/orrun_fight.mp3', level: .65, lead: .2, overlap: 8.2, rise: .5 }, // these two are louder than Skarn's on purpose
 };
 // one for each boss's death, played once through. from: where to come in, so that its great moment meets the scene's
@@ -88,7 +88,7 @@ const r = (a, b) => a + Math.random() * (b - a);
 // audio/sfx/flesh1.wav, flesh2.wav ... n = how many there are. Replace a file under the same name and it just works: silence at the
 // front is skipped, the volume is evened out and long tails fade, all here, never in the file. A missing file falls back to the synth.
 // at: share of the peak that counts as the start; max: seconds kept; db: loudness of the loudest moment; top: highest peak allowed, for clips with a sharp click in them; solo: a new one fades out the last; plain: a single file with no number in its name; loop: the file is a seamless loop, so it is cut at its quietest point instead of its ends
-// ext: the file type, if it is not a .wav
+// ext: the file type, if it is not a .wav; only: the numbers to use, if not all of them
 // voice: Skarn has one throat. A sound of higher or equal rank cuts off the one before; a lower one is swallowed, so a grunt never hides a warning.
 // Listed in the order they are fetched: what is heard first and most often comes first.
 const BANK = {
@@ -126,7 +126,7 @@ const BANK = {
   loss: { n: 1, at: .1, max: 4, db: -7, plain: true },
   die: { n: 4, at: .2, max: 2.4, db: -11, voice: 3 },
   // Mother Veyra's
-  toll: { n: 4, at: .5, max: 4.5, db: -13, ext: 'mp3' },
+  toll: { n: 4, only: [1, 2, 4], at: .5, max: 4.5, db: -13, ext: 'mp3' }, // 3 fights her music on every note, and 2 on all but F and C
   bellSlam: { n: 4, at: .3, max: 2.6, db: -11, ext: 'mp3' },
   bellCrash: { n: 4, at: .45, max: 1.5, db: -7, top: 1.5, ext: 'mp3' },
   hands: { n: 4, at: .2, max: 1.4, db: -15, ext: 'mp3' },
@@ -136,7 +136,7 @@ const BANK = {
 };
 let throat = null;
 const loadBank = async () => { // a few at a time and in the order listed, so what is needed first, and the music, are not stuck behind thirty megabytes of the rest
-  const jobs = Object.entries(BANK).flatMap(([name, B]) => { B.takes = []; return Array.from({ length: B.n }, (_, i) => async () => { try { const d = await ac.decodeAudioData(await grab(`audio/sfx/${name}${B.plain ? '' : i + 1}.${B.ext || 'wav'}`)); B.takes.push(measure(B.loop ? recut(d) : d, B)); } catch { /* the synth stands in */ } }); }), t0 = performance.now(), wait = () => new Promise(q => setTimeout(q, 100));
+  const jobs = Object.entries(BANK).flatMap(([name, B]) => { B.takes = []; return Array.from({ length: B.n }, (_, i) => i).filter(i => !B.only || B.only.includes(i + 1)).map(i => async () => { try { const d = await ac.decodeAudioData(await grab(`audio/sfx/${name}${B.plain ? '' : i + 1}.${B.ext || 'wav'}`)); B.takes.push({ ...measure(B.loop ? recut(d) : d, B), no: i + 1 }); } catch { /* the synth stands in */ } }); }), t0 = performance.now(), wait = () => new Promise(q => setTimeout(q, 100));
   await Promise.all(Array.from({ length: 10 }, async (_, w) => { while (jobs.length) { if (w > 3 && !heard && performance.now() - t0 < 8000) { await wait(); continue; } await jobs.shift()?.(); } }));
 };
 function recut(buf) { // turns a loop round so that it starts and ends in its quietest moment: one whole whoosh, ready to overlap with the next
@@ -202,6 +202,23 @@ function wind() {
   l.connect(lg); lg.connect(f.frequency); s.connect(f); f.connect(g); g.connect(out); s.start(); l.start(); gale = { g, f };
 }
 const metal = (p, d, base) => [1, 1.51, 2.32, 3.17, 4.61].forEach((m, i) => tone(i ? 'sine' : 'triangle', base * m * r(.98, 1.02), base * m * .99, p / (1 + i * .5), .002, d / (1 + i * .4)));
+// Mother Veyra's music is in D minor, and all her bells are tuned to it. A bell carries a minor third inside it, so only bells on D, G and A stay in the key.
+const D4 = 293.66, NOTES = [D4 / 2, 196, 220, D4, 392, 440, D4 * 2], SMALL = NOTES.slice(0, 3), BURST = NOTES.slice(3, 6), CAST = { 1: 267.4, 2: 257.3, 4: 294 }; // CAST: the note each recorded toll was struck at
+const near = (hz, set = NOTES) => set.reduce((a, n) => Math.abs(Math.log2(n / hz)) < Math.abs(Math.log2(a / hz)) ? n : a);
+// The tune of the bells along the wall, heard so many times as the ring goes round. There is one red circle for each note (crypt.js). beat: seconds from note to note
+// Notes are named as here, with A4 at 440: Ableton calls that one A3. F, and the C her throw strikes, are played on recording 2, whose brighter third is the one they need to stay in the key
+const TUNES = {
+  main: { notes: ['A4', 'D4', 'G4', 'A4', 'D4', 'A4', 'D5', 'D4'], beat: .386, times: 2 },
+  falling: { notes: ['A4', 'F4', 'G4', 'D4'], beat: .579, times: 3 },
+};
+const pitch = n => 440 * 2 ** (({ C: -9, D: -7, F: -4, G: -2, A: 0, Bb: 1 })[n.slice(0, -1)] / 12 + +n.at(-1) - 4);
+let song = TUNES.main; // the one the game plays
+let verse = 0; // how far the lone bells of her second stage have come through it
+let struck = 0; // bells that ring over and over take turns, instead of being picked at random
+function ring(hz, k, dur, no = 4) { // the recorded bell at exactly this note; false if it is not there
+  const q = BANK.toll.takes?.find(t => t.no === no) || BANK.toll.takes?.[0]; if (!ac || !q) return false; const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime, rate = hz / CAST[q.no], T = Math.min(dur, q.len / rate), fade = Math.min(1.2, T * .55), v = q.gain * k;
+  s.buffer = q.buf; s.playbackRate.value = rate; s.connect(g); g.connect(out); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .003); g.gain.setValueAtTime(v, t + T - fade); g.gain.linearRampToValueAtTime(0, t + T); s.start(t, q.from); s.stop(t + T + .02); return true;
+}
 const BELLS = .5; // every bell of Mother Veyra's, together: they drowned everything else at 1
 export const sfx = {
   swing: (p = 1) => rec('swing', 1, p) || noise('bandpass', 500 * p, 2100 * p, 1.4, .32, .06, .14),
@@ -219,12 +236,18 @@ export const sfx = {
   // her bell coming down in the water; k: loudness
   bellSlam: (k = 1) => { if (rec('bellSlam', k * BELLS)) return; sfx.slam(); sfx.knell(.62, .9 * k); },
   // a smaller bell answering: the same strike, fewer voices, soon gone
-  chime: (p = 1, k = 1) => { k *= BELLS; const f = 92 * p; for (const [m, v, d] of [[1, .4, 1.5], [1.183, .26, 1.1], [2, .28, .8], [3.01, .14, .4]]) tone('sine', f * m, f * m * .997, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .2 * k, .002, .1); },
-  // p: pitch, k: loudness. One recorded bell plays every size of bell; quiet ones are cut short, since many of those sound together
-  knell: (p = 1, k = 1) => { if (rec('toll', k * BELLS, Math.min(2.2, Math.max(.6, p)), k > .75 ? 9 : 1.7)) return; k *= BELLS; const f = 92 * p; for (const [m, v, d] of [[.5, .34, 3.4], [1, .4, 3], [1.012, .22, 2.6], [1.183, .3, 2.2], [1.506, .2, 1.8], [2, .3, 1.5], [2.03, .16, 1.2], [2.514, .15, 1], [3.01, .12, .7], [4.17, .09, .45], [5.43, .06, .3]]) tone('sine', f * m, f * m * .997, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .26 * k, .002, .14); noise('bandpass', 520 * p, 480, 9, .3 * k, .004, .5); },
+  chime: (p = 1, k = 1, f = near(92 * p, SMALL), third = 1.1892) => { k *= BELLS; for (const [m, v, d] of [[1, .4, 1.5], [third, .26, 1.1], [2, .28, .8], [2.997, .14, .4]]) tone('sine', f * m, f * m, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .2 * k, .002, .1); },
+  // p: pitch, taken to the nearest note of her scale (1 is D, .84 A, .6 G, .5 low D); k: loudness. One recorded bell plays every size of bell; quiet ones are cut short, since many of those sound together
+  knell: (p = 1, k = 1, hz = near(D4 * p), take = 4) => { if (ring(hz, k * BELLS, k > .75 ? 9 : 1.7, take)) return; k *= BELLS; const f = hz / 2; for (const [m, v, d] of [[.5, .34, 3.4], [1, .4, 3], [1.012, .22, 2.6], [1.183, .3, 2.2], [1.506, .2, 1.8], [2, .3, 1.5], [2.03, .16, 1.2], [2.514, .15, 1], [3.01, .12, .7], [4.17, .09, .45], [5.43, .06, .3]]) tone('sine', f * m, f * m * .997, v * .5 * k, .004, d); noise('bandpass', 1900 * p, 700, 1.4, .26 * k, .002, .14); noise('bandpass', 520 * p, 480, 9, .3 * k, .004, .5); },
+  wallTune: name => { if (name) { song = TUNES[name]; verse = 0; } return { count: song.notes.length * song.times, beat: song.beat }; }, // how many notes and how far apart; a name changes the tune (dev/bells.html)
+  // one of the bells along the wall. p: its size, heard in the knock of the strike. n: its place in the ring, and so in the tune; 'struck': the one her throw hits, leading in; nothing: a lone bell, which takes the tune on by one note
+  wallBell: (p, k, big, n) => {
+    const { notes } = song; let note; if (n === 'struck') { note = 'C3'; verse = 2; } /* a note the tune never has, so it cannot repeat one; a lone bell still to land takes G, then D */ else if (n >= 0) { note = notes[n % notes.length]; big = true; k = .75; verse = 0; } else { note = notes[verse %= notes.length]; verse = (verse + 1) % notes.length; }
+    const hz = pitch(note), bright = 'CF'.includes(note[0]); big ? sfx.knell(p, k, hz, bright ? 2 : 4) : sfx.chime(p, k, hz, bright ? 1.2599 : 1.1892);
+  },
   // a falling bell bursting: a hard crack, a bright broken clang, pieces scattering, water
-  shatter: (p = 1, k = 1) => { k *= BELLS * .7; /* the loudest were being squashed, so halving them takes more */ if (rec('bellCrash', .62 * k, p * .92)) { // three layers: the crash, a real bell ringing as it breaks, and a cracked clang on the instant it lands, over a hard knock of stone
-      rec('toll', 1.15 * k, 1.62 * p, 1.05); for (const [m, d] of [[1, .8], [1.34, .55], [1.91, .42], [2.63, .3], [3.7, .2]]) tone('triangle', 345 * p * m, 338 * p * m, .2 * k / Math.sqrt(m), .002, d); noise('lowpass', 1900, 90, .8, .45 * k, .001, .16); tone('sine', 105, 36, .6 * k, .002, .26); return; } noise('lowpass', 3200, 120, .8, .75 * k, .002, .3); for (const [m, d] of [[1, .7], [1.34, .5], [1.91, .4], [2.63, .3], [3.7, .22]]) tone('triangle', 330 * p * m, 322 * p * m, .13 * k / Math.sqrt(m), .002, d); noise('highpass', 5200, 2600, .8, .3 * k, .002, .22, .03); for (let i = 0; i < 4; i++) tone('sine', r(1500, 3800), r(1400, 3500), .035 * k, .002, .12, r(.08, .5)); tone('sine', 90, 34, .55 * k, .003, .3); },
+  shatter: (p = 1, k = 1) => { k *= BELLS * .7; /* the loudest were being squashed, so halving them takes more */ const hz = near(345 * p, BURST); if (rec('bellCrash', .62 * k, p < .85 ? p * .92 : .95)) { // three layers: the crash, a real bell ringing as it breaks, and a cracked clang on the instant it lands, over a hard knock of stone
+      ring(hz, 1.15 * k, 1.05, struck++ % 2 ? 1 : 4); for (const [st, d] of [[0, .8], [5, .55], [10, .42], [15, .3], [19, .2]]) { const m = 2 ** (st / 12); tone('triangle', hz * m, hz * m, .2 * k / Math.sqrt(m), .002, d); } noise('lowpass', 1900, 90, .8, .45 * k, .001, .16); tone('sine', 105, 36, .6 * k, .002, .26); return; } noise('lowpass', 3200, 120, .8, .75 * k, .002, .3); for (const [m, d] of [[1, .7], [1.34, .5], [1.91, .4], [2.63, .3], [3.7, .22]]) tone('triangle', 330 * p * m, 322 * p * m, .13 * k / Math.sqrt(m), .002, d); noise('highpass', 5200, 2600, .8, .3 * k, .002, .22, .03); for (let i = 0; i < 4; i++) tone('sine', r(1500, 3800), r(1400, 3500), .035 * k, .002, .12, r(.08, .5)); tone('sine', 90, 34, .55 * k, .003, .3); },
   thunder: () => { if (rec('thunder')) return; noise('highpass', 6500, 1800, .7, .8, .001, .12); noise('bandpass', 2400, 300, .8, .9, .002, .35); noise('lowpass', 700, 50, .7, 1, .01, 1.7, .05); tone('sine', 72, 26, .9, .004, 1.2); tone('sawtooth', 118, 122, .07, .05, .9, .1); },
   thunderFar: v => { noise('lowpass', 240, 60, .7, .42 * v, .25, 2.4); noise('lowpass', 420, 90, .8, .2 * v, .05, .9, .35); tone('sine', 48, 30, .22 * v, .3, 1.8); },
   boom: () => { tone('sine', 130, 18, 1, .002, 2.2); noise('lowpass', 5000, 50, .7, 1, .001, 1.9); noise('bandpass', 900, 180, .8, .8, .01, 1.2, .06); tone('sine', 2100, 1900, .06, .05, 2.4, .1); },
@@ -272,8 +295,8 @@ export const sfx = {
   },
   // a blade on Mother Veyra: steel into dry bone, with only a little of the wet. on 'bell': the bell on her neck takes it and rings; 'cloth': the skirt, where most blows land: still bone, with a thump of wet cloth over it
   bone: (big, on = 'bone') => {
-    const k = (big ? 1.4 : 1.15) * (on === 'bell' ? .5 : 1); rec('bone', k, big ? .86 : 1.04) || sfx.clack(); rec('chop', (on === 'bell' ? .3 : .85) * k, big ? .82 : 1) || rec('clack', .6 * k, big ? .8 : .98); /* an axe going into dry wood: the splitting crack of the bone */ metal(.05 * k, .16, r(1100, 1700)); if (on !== 'bell') rec('flesh', on === 'cloth' ? .42 : .25, big ? .9 : 1.05);
-    if (on === 'bell') { rec('toll', (big ? .9 : .6) * BELLS, r(1.25, 1.4), big ? 1.6 : 1.1); rec('block', big ? 1.1 : .8, .85); metal(.1, .5, r(430, 520)); }
+    const k = (big ? 1.4 : 1.15) * (on === 'bell' ? .5 : 1); rec('bone', k, big ? .86 : 1.04) || sfx.clack(); rec('chop', (on === 'bell' ? .3 : .85) * k, big ? .82 : 1) || rec('clack', .6 * k, big ? .8 : .98); /* an axe going into dry wood: the splitting crack of the bone */ if (on !== 'bell') metal(.05 * k, .16, r(1100, 1700)), rec('flesh', on === 'cloth' ? .42 : .25, big ? .9 : 1.05);
+    if (on === 'bell') { ring(struck++ % 2 ? 392 : 440, (big ? .9 : .6) * BELLS, big ? 1.6 : 1.1); rec('block', big ? 1.1 : .8, .85); }
   },
   // Orrun: a drowned, regal groan, and plate settling with each step
   king: (k = 1) => { if (rec('growlKing', Math.min(1.2, k), .92)) return; voice(88, 118, 62, .62 * k, 1.5, 8, 520); voice(59, 74, 44, .4 * k, 1.7, 13, 330); noise('bandpass', 900, 380, 1.4, .1 * k, .3, 1.1); },

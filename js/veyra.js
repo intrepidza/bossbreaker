@@ -178,8 +178,8 @@ export class Veyra extends Boss {
   }
   shroudStep(at) { const c = this.clip.cover, g = this.g, P = g.player; if (at(.02)) { this.toll('amber', .8, 1.95); this.rung = 1; } if (at(.2)) sfx.glint(false); if (at(c.go)) sfx.heavySwing(); if (at(c.down)) { sfx.knell(.72, 1); sfx.thud(1); g.shake(.8); g.fx.spray(this.pos.x, this.pos.z, 60, 6); this.crypt.ripple(this.pos.x, this.pos.z, 1.6); const d = this.dist(); if (d < WIDTH + .9) P.push.set((P.pos.x - this.pos.x) / d * 2.5, 0, (P.pos.z - this.pos.z) / d * 2.5); } if (at(c.down)) { const o = V(this.pos.x, 0, this.pos.z), d = g.fx.decal(() => { if (this.state !== 'shroud') d.dead = true; return o; }, WIDTH + 1, c.wave - c.down, true); }
     if (this.t > c.down && this.t < c.wave) { this.rung = Math.max(this.rung, .35 + .65 * this.brim); for (let n = 3; n--;) { const a = rnd(TAU), r = rnd(4, 7), v = rnd(5, 9); g.fx.p(this.pos.x + Math.sin(a) * r, .22, this.pos.z + Math.cos(a) * r, -Math.sin(a) * v, rnd(.1, .5), -Math.cos(a) * v, { l: .4, s: rnd(.05, .1), s1: .02, c: [.75, .62, .6], a: .7 }); } } if (at(c.wave - .32)) sfx.glint(true);
-    if (at(c.wave)) { const { x, z } = this.pos; sfx.bellSlam(1.15); sfx.knell(.6, 1.1); g.shake(1); g.fx.spray(x, z, 110, 9); this.crypt.ripple(x, z, 1.7); this.crypt.toll(x, z, true); this.quake(x, z, SURGE); }
-    if (at(c.up)) { sfx.knell(1.2, .5); g.fx.spray(this.pos.x, this.pos.z, 34, 4); } }
+    if (at(c.wave)) { const { x, z } = this.pos; sfx.bellSlam(1.15); sfx.knell(.5, 1.1); g.shake(1); g.fx.spray(x, z, 110, 9); this.crypt.ripple(x, z, 1.7); this.crypt.toll(x, z, true); this.quake(x, z, SURGE); }
+    if (at(c.up)) { sfx.knell(1, .5); g.fx.spray(this.pos.x, this.pos.z, 34, 4); } }
   get wide() { return 1 + (this.rig.S - 1) * .6; } // how much further she reaches, and how much bigger her bell lands, at this size
   // All damage goes through here: half health always brings on the change, whatever she is doing, and no single blow can skip it. True if it did.
   lose(d) { this.hp -= d; if (this.phase > 1 || this.tame || this.g.mode !== 'play' || this.hp > this.hpMax * STAGE2.at) return false; this.hp = Math.max(1, this.hp); this.due = true; this.guard = STAGE2.guard; this.cleanse(); return true; }
@@ -229,13 +229,13 @@ export class Veyra extends Boss {
     if (this.state === 'gyre') this.spinStep(h, o, t, at);
     if (this.state === 'cast') this.castStep(h, o, t, at);
     if (this.state === 'hands') this.handsStep(h, o, t, at); if (this.state === 'shroud') this.shroudStep(at);
-    if (this.state === 'rain') { if (t < 1.4) this.rig.yaw = turn(this.rig.yaw, this.toP(), .9 * h); c.blows.forEach((x, i) => { if (!at(x)) return; if (!i) this.falls.plan(g.player, this.pos); this.falls.strike(i); this.toll('red', .85, 1.62 + i * .16); this.swing.vz -= 14; this.head.getWorldPosition(b); g.fx.sparks(b.add(c3.set(Math.cos(this.rig.yaw) * .45, -.5, -Math.sin(this.rig.yaw) * .45)), 26, [1, .7, .35], 7); g.shake(.45); g.stop(.03); }); }
+    if (this.state === 'rain') { if (t < 1.4) this.rig.yaw = turn(this.rig.yaw, this.toP(), .9 * h); c.blows.forEach((x, i) => { if (!at(x)) return; if (!i) this.falls.plan(g.player, this.pos); this.falls.strike(i); this.toll('red', .85, [1.335, 1.5, 2][i]); this.swing.vz -= 14; this.head.getWorldPosition(b); g.fx.sparks(b.add(c3.set(Math.cos(this.rig.yaw) * .45, -.5, -Math.sin(this.rig.yaw) * .45)), 26, [1, .7, .35], 7); g.shake(.45); g.stop(.03); }); }
     if (this.state === 'stagger') { if (at(.7)) { sfx.thud(.8); g.shake(.5); g.fx.spray(this.pos.x, this.pos.z, 26, 3.4); } if (t > 3.4) this.posture = 0; }
     if (this.state === 'die') { if (at(1.05)) { sfx.thud(.9); g.fx.spray(this.pos.x, this.pos.z, 30, 3.6); g.shake(.6); } if (at(2.05)) this.behead(); if (at(5.4) && this.won) g.onFallen(); return; }
     if (t >= c.dur) this.stop(this.state === 'taunt' ? 1.2 : undefined);
   }
   handsStep(h, o, t, at) {
-    const S = this.clip, P = this.g.player, D = this.drowned; if (at(.12)) this.toll('red', .55, .5); if (at(S.call)) { this.g.fx.spray(this.pos.x + Math.sin(this.rig.yaw), this.pos.z + Math.cos(this.rig.yaw), 24, 3); const a0 = rnd(TAU); const n = this.phase > 1 ? 9 : 7, r = 1.75 * this.wide; for (let i = 0; i < n; i++) { const y = a0 + i / n * TAU; D.open(this.pos.x + Math.sin(y) * r, this.pos.z + Math.cos(y) * r); } }
+    const S = this.clip, P = this.g.player, D = this.drowned; if (at(.12)) this.toll('red', .75, .5); if (at(S.call)) { this.g.fx.spray(this.pos.x + Math.sin(this.rig.yaw), this.pos.z + Math.cos(this.rig.yaw), 24, 3); const a0 = rnd(TAU); const n = this.phase > 1 ? 9 : 7, r = 1.75 * this.wide; for (let i = 0; i < n; i++) { const y = a0 + i / n * TAU; D.open(this.pos.x + Math.sin(y) * r, this.pos.z + Math.cos(y) * r); } }
     for (const x of S.chase) if (at(x) && P.state !== 'snared') D.open(P.pos.x + P.vel.x * .22, P.pos.z + P.vel.z * .22);
   }
   castStep(h, o, t, at) {
