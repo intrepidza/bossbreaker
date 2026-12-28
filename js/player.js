@@ -16,7 +16,10 @@ const PRUN = pose({ hy: -.012, hw: 0, hp: .25, cp: .13, cw: 0, rx: -.4, ry: .89,
 const PGUARD = pose({ hy: -.12, hp: .1, hw: -.35, cp: .14, cw: .1, rx: -.4, ry: 1.0, rz: -.02, bx: -.1, by: .35, bz: 1, lx: .07, ly: 1.24, lz: .47, sx: .05, sy: .02, sz: 1 }, P0);
 
 // standing still: a swordsman's stance, left foot forward, back foot turned out, knees soft. Only laid over P0 and AXE0 while he stands (locoPose), so every move still starts and ends where it did
-const STAND = { feet: [[.13, .24, .1], [.2, -.22, .9]], pose: { hy: .095, hz: -.01, hp: -.03, hw: -.16, cw: .16, cp: -.02, ry: .06, ly: .06 }, axe: .02 }, STANDS = Object.entries(STAND.pose).map(([c, v]) => [I[c], v]);
+const STAND = { feet: [[.13, .24, .1], [.2, -.22, .9]], pose: { hy: .095, hz: -.01, hp: -.03, hw: -.16, cw: .16, cp: -.02, ry: .06, ly: .06 }, axe: .02 }, chans = o => Object.entries(o).map(([c, v]) => [I[c], v]), STANDS = chans(STAND.pose);
+// and never quite still in it. breath: his chest fills and lifts him, the hands ride up with it. sway: his weight goes round over his planted feet, side to side and heel to toe, blade and shield drifting after it. 1 is as drawn, 0 is off
+export const IDLE = { breath: 1, sway: 1 };
+const BREATH = chans({ hy: .013, hz: -.004, cp: -.05, np: -.02, rx: -.01, ry: .024, rz: -.006, by: .03, lx: .008, ly: .026, lz: -.006 }), SIDE = chans({ hx: .026, hr: -.022, cr: .032, nr: .01, rx: .021, lx: .021, bx: .025 }), ROCK = chans({ hz: .021, hy: -.009, hp: .014, cp: .008, rz: .021, lz: .025, by: -.03 }), TWIST = chans({ hw: .026, cw: .022, rz: .015, lz: -.015 });
 
 // the shield when he is not behind it: carried a little lower than the poses are drawn (drop, metres). In a sword attack the hand also stays this far in front of his chest and out to the side, however he twists,
 // so the arm is always behind the shield (strapped() in rig.js does the rest). Only the left arm: the sword goes where it always went
@@ -414,10 +417,16 @@ export class Player {
     // lean: into speed, into acceleration, into turns
     const h1 = Math.max(h, 1e-4), acc = clamp((sp - (this.spWas ?? sp)) / h1, -40, 40), yr = clamp(wrap(R.yaw - (this.yawWas ?? R.yaw)) / h1, -9, 9); this.spWas = sp; this.yawWas = R.yaw; this.accL = damp(this.accL || 0, acc, 9, h); this.yrL = damp(this.yrL || 0, yr, 9, h);
     p[I.hp] += (.03 * run + .15 * fast + clamp(this.accL * .011, -.16, .17)) * c; p[I.hr] -= clamp(this.yrL * .035, -.16, .16) * m + Math.sin(rel) * .08 * m; p[I.hz] += .04 * fast * c;
-    const br = Math.sin(tm * 2.1) * (1 - Math.min(1, m)); p[I.cp] += br * .018; p[I.ry] += br * .008; p[I.ly] += br * .01; p[I.hy] += br * .006;
+    const s = this.rig.stand ? this.still = damp(this.still, clamp(1 - sp / .8), 8, h) : 0, k = s * (1 - g); // how far he has settled into his stance
+    const br = Math.sin(tm * 2.1) * (1 - Math.min(1, m)) * (1 - k); p[I.cp] += br * .018; p[I.ry] += br * .008; p[I.ly] += br * .01; p[I.hy] += br * .006;
     if (this.brace > 0) { const b = smooth(this.brace / BRACE) * g, j = b * b * .016; p[I.hy] -= .15 * b; p[I.hp] += .26 * b; p[I.hw] -= .2 * b; p[I.rz] -= .3 * b; p[I.lz] += .06 * b; p[I.lx] += Math.sin(tm * 63) * j; p[I.ly] += Math.sin(tm * 71) * j - .05 * b; p[I.cr] += Math.sin(tm * 57) * j; }
-    if (this.rig.stand) { const s = this.still = damp(this.still, clamp(1 - sp / .8), 8, h), k = s * (1 - g); for (const [i, v] of STANDS) p[i] += v * k; if (this.axed) p[I.hy] += STAND.axe * k; } // settles into his stance; with the shield up he keeps the feet but crouches as before
+    if (this.rig.stand) { for (const [i, v] of STANDS) p[i] += v * k; if (this.axed) p[I.hy] += STAND.axe * k; this.idle(p, k, tm); } // settles into his stance; with the shield up he keeps the feet but crouches as before
     if (this.g.lock && this.g.boss.alive) p[I.np] -= clamp(1.1 / Math.max(1, this.pos.distanceTo(this.g.boss.pos)), 0, .4);
+  }
+  // standing ready. The slow turns never line up the same way twice, so it does not read as a loop
+  idle(p, k, tm) {
+    if (k < .001) return; const a = tm * 2.3, b = Math.sin(a + .45 * Math.sin(a)) * k * IDLE.breath, w = k * IDLE.sway; for (const [i, v] of BREATH) p[i] += v * b; // in quicker than out
+    const x = (Math.sin(tm * 1.27) * .8 + Math.sin(tm * .53 + 1) * .35) * w, z = (Math.sin(tm * 1.27 + 1.9) * .7 + Math.sin(tm * .81) * .4) * w, y = Math.sin(tm * .67 + 2) * w; for (const [i, v] of SIDE) p[i] += v * x; for (const [i, v] of ROCK) p[i] += v * z; for (const [i, v] of TWIST) p[i] += v * y;
   }
   checkHit() {
     const c = this.clip; if (!c || !c.hit) return; const on = this.t >= c.hit[0] - .04 && this.t <= c.hit[1] + .05;
