@@ -58,11 +58,11 @@ export class Stains {
   batter(at, dir, R, amt) {
     const v = V(), d = V(), inv = new T.Matrix4();
     for (const { m } of this.plates) {
-      const E = m.matrixWorld, p = m.geometry.attributes.position, w = m.geometry.attributes.wear; inv.copy(E).invert(); let hit = false;
+      const E = m.matrixWorld, p = m.geometry.attributes.position, w = m.geometry.attributes.wear, bend = .085 * (m.userData.stiff ?? 1); inv.copy(E).invert(); let hit = false;
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i).applyMatrix4(E); const k = 1 - v.distanceTo(at) / R; if (k <= 0) continue; const x = v.x * 19 + v.y * 23, z = v.z * 21 - v.y * 17;
         const add = (1 - w.array[i]) * Math.min(1, amt * Math.min(1, k * 1.6)); w.array[i] += add; hit = true;
-        v.addScaledVector(dir, add * .085 * (.55 + .45 * Math.sin(x) * Math.cos(z))).applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z);
+        v.addScaledVector(dir, add * bend * (.55 + .45 * Math.sin(x) * Math.cos(z))).applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z);
       }
       if (hit) p.needsUpdate = w.needsUpdate = true;
     }

@@ -4,6 +4,7 @@ import { V, rnd, lerp, clamp } from './rig.js';
 import { skin, crest, EDGE, hoop } from './cuirass.js';
 import { strips, hems } from './hips.js';
 import { fist } from './gauntlet.js';
+import { trim, STIFF } from './helm.js';
 
 // Collapse a group of meshes into one mesh per material
 export function bake(group) {
@@ -96,13 +97,8 @@ export function detailKnight(rig, { steel, dark, cloth, leather, mail, sword, sh
   const ring = (p, r, t, m, y, sx = 1, sz = 1, x = 0, z = 0) => put(p, new T.TorusGeometry(r, t, 6, 20), m, x, y, z, Math.PI / 2, 0, 0, [sx, sz, 1]);
   const band = (p, r1, r0, h, m, y, a0 = 0, a = Math.PI * 2, sx = 1, sz = 1, z = 0) => { const q = put(p, new T.CylinderGeometry(r1, r0, h, 18, 1, true, a0, a), m, 0, y, z, 0, 0, 0, [sx, 1, sz]); return q; }, rivet = (p, x, y, z, r = .0085) => put(p, sph(r, 6, 4), gold, x, y, z);
   const shell = steel.clone(); shell.side = T.DoubleSide; const hideS = leather.clone(); hideS.side = T.DoubleSide;
-  // helm: brow band, breaths, hinges, comb, layered neck guard
-  S(rig.neck, g => {
-    ring(g, .122, .008, gold, .168, 1, 1.02); ring(g, .127, .009, steel, .012); band(g, .124, .131, .035, shell, .19, 0, 6.2832, 1, 1.03);
-    for (const s of [1, -1]) { put(g, new T.CylinderGeometry(.02, .02, .016, 10), dark, s * .124, .15, .012, 0, 0, Math.PI / 2); rivet(g, s * .135, .15, .012, .009); for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) put(g, sph(.0062, 5, 4), dark, s * (.03 + c * .021), .1 - r * .021, .1235 - c * c * .0062 - .001); for (let i = 0; i < 4; i++) { const a = s * (.9 + i * .5); rivet(g, Math.sin(a) * .131, .19, Math.cos(a) * .134, .006); } put(g, box(.05, .006, .02), dark, s * .055, .122, .103, 0, s * .5); }
-    for (let i = 0; i < 3; i++) band(g, .126 + i * .013, .142 + i * .014, .036, shell, -.005 - i * .026, 1.75, 2.78, 1, 1.05, -.004 - i * .006); // lames over the nape
-    put(g, new T.TorusGeometry(.118, .012, 6, 16, 2.7), steel, 0, .19, -.004, 0, Math.PI / 2, .22, [1.04, .98, .8]);
-  });
+  // helm: gold edges, studs, neck guard, hinges (helm.js). The studs are their own piece, to keep the count
+  const T4 = trim(); for (const [list, m] of [[T4.gold, gold], [T4.studs, gold], [T4.nape, shell], [T4.hinges, dark]]) S(rig.neck, g => list.forEach(q => put(g, q, m))).forEach(q => { q.userData.stiff = STIFF; });
   const feathers = S(plume.parent, g => { for (let i = 0; i < 6; i++) { const u = i / 5; put(g, cone(.03 - u * .008, .24 + u * .1, 5), cloth, Math.sin(i * 2.4) * .022, .3 - u * .07, -.1 - u * .15, -1.75 - u * .5, 0, Math.sin(i * 2.4) * .14, [.55, 1, 1.25]); } });
   // cuirass: collar, keel, flutes, arm-hole rims, waist hoops, sword belt, all laid on the steel (cuirass.js)
   S(rig.chest, g => {
