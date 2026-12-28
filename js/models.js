@@ -9,6 +9,7 @@ import { FLOOR, SCALE, detailFloor } from './floor.js';
 import { EARS, makeEars } from './ears.js';
 import { MOUTH, JAW, makeMouth } from './mouth.js';
 import { HANDS, makeHand } from './hands.js';
+import { body, back } from './cuirass.js';
 import { PILLAR, stoneMats, dressStone } from './pillar.js';
 
 const std = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: .8, ...o });
@@ -30,8 +31,8 @@ export function makeKnight(scene) {
   add(rig.hips, box(.2, .36, .025), cloth, 0, -.12, .16, -.12); add(rig.hips, box(.22, .32, .025), cloth, 0, -.11, -.16, .12);
   const tassets = []; for (const s of [1, -1]) tassets.push(add(rig.hips, box(.03, .2, .2), steel, s * .205, -.03, 0, 0, 0, s * .25));
   // torso
-  add(rig.chest, cyl(.215, .16, .34, 12), steel, 0, .15, 0, 0, 0, 0, [1.08, 1, .8]); add(rig.chest, sph(.2), steel, 0, .27, .01, 0, 0, 0, [1.15, .62, .85]);
-  add(rig.chest, box(.02, .3, .03), dark, 0, .16, .165); add(rig.chest, cyl(.085, .13, .1), mail, 0, .38);
+  add(rig.chest, body(), steel); add(rig.chest, back(), steel); // as many pieces as ever: a saved replay counts them (tape.js, kind)
+  add(rig.chest, box(.02, .3, .03), dark, 0, .16, .142); add(rig.chest, cyl(.085, .13, .1), mail, 0, .38);
   // helm
   const h = rig.neck; add(h, cyl(.115, .125, .2, 12), steel, 0, .1); add(h, sph(.117, 12, 8), steel, 0, .2, 0, 0, 0, 0, [1, .85, 1.05]);
   add(h, box(.17, .022, .03), std(0x080808), 0, .145, .107); add(h, box(.02, .2, .03), steel, 0, .09, .122); add(h, box(.028, .06, .27), dark, 0, .285, -.01);

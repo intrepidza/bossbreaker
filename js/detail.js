@@ -1,6 +1,7 @@
 // Finer static models: Skarn's face, proper skulls, gnarled dead trees. Everything is merged per material to stay cheap.
 import * as T from 'three';
 import { V, rnd, lerp, clamp } from './rig.js';
+import { skin, crest, EDGE, hoop } from './cuirass.js';
 
 // Collapse a group of meshes into one mesh per material
 export function bake(group) {
@@ -101,15 +102,20 @@ export function detailKnight(rig, { steel, dark, cloth, leather, mail, sword, sh
     put(g, new T.TorusGeometry(.118, .012, 6, 16, 2.7), steel, 0, .19, -.004, 0, Math.PI / 2, .22, [1.04, .98, .8]);
   });
   const feathers = S(plume.parent, g => { for (let i = 0; i < 6; i++) { const u = i / 5; put(g, cone(.03 - u * .008, .24 + u * .1, 5), cloth, Math.sin(i * 2.4) * .022, .3 - u * .07, -.1 - u * .15, -1.75 - u * .5, 0, Math.sin(i * 2.4) * .14, [.55, 1, 1.25]); } });
-  // cuirass: collar, keel, arm-hole rims, waist lames, sword belt
+  // cuirass: collar, keel, flutes, arm-hole rims, waist hoops, sword belt, all laid on the steel (cuirass.js)
   S(rig.chest, g => {
-    ring(g, .112, .014, steel, .385, 1.05, .95); ring(g, .125, .008, gold, .362, 1.1, .98); rod(g, V(0, .32, .182), V(0, .03, .152), .013, .008, steel, 5);
-    for (const s of [1, -1]) { put(g, new T.TorusGeometry(.082, .01, 5, 14), gold, s * .2, .3, 0, 0, Math.PI / 2, 0, [1, 1.08, 1]); for (let i = 0; i < 4; i++) rivet(g, s * .06, .1 + i * .058, .166 + Math.sin(i * .9) * .013, .007); rod(g, V(s * .1, .345, .1), V(s * .11, .35, -.12), .017, .017, leather, 5); put(g, box(.036, .03, .012), gold, s * .105, .352, .096, .3); for (let i = 0; i < 2; i++) put(g, box(.028, .02, .1), leather, s * .192, .08 + i * .1, 0); }
-    for (let i = 0; i < 3; i++) band(g, .177 - i * .004, .19 - i * .002, .044, shell, .035 - i * .032, 0, 6.2832, 1.07, .84);
-    // baldric laid on the actual curve of the cuirass, front and back
-    const on = (a, y, o = .012) => { const c = .165 + .05 * clamp(y / .32), q = clamp(1 - ((y - .27) / .124) ** 2), b = .2 * Math.sqrt(q); return V(Math.sin(a) * (Math.max(c * 1.08, b * 1.15) + o), y, Math.cos(a) * (Math.max(c * .8, b * .85) + o)); };
-    for (const back of [0, 1]) { let p = null; for (let k = 0; k <= 12; k++) { const u = k / 12, a = lerp(1.15, -1.2, u), n = on(back ? Math.PI - a : a, lerp(.35, .03, u)); if (p) rod(g, p, n, .0155, .0155, leather, 6); p = n; } }
-    { const q = on(.1, .2, .024), m = put(g, box(.042, .036, .014), gold, q.x, q.y, q.z, 0, .1, -.7); m.castShadow = true; }
+    const run = (n, f, r, m, k = 5) => { let p = null; for (let i = 0; i <= n; i++) { const q = f(i / n); if (p) rod(g, p, q, r, r, m, k); p = q; } };
+    ring(g, .112, .014, steel, .385, 1.05, .95); ring(g, .125, .008, gold, .362, 1.1, .98); run(8, u => skin(0, lerp(.33, .03, u), .011), .01, steel);
+    for (const s of [1, -1]) {
+      put(g, new T.TorusGeometry(.082, .01, 5, 14), gold, s * .206, .3, 0, 0, Math.PI / 2, 0, [1, 1.08, 1]); for (let i = 0; i < 4; i++) { const q = skin(s * .38, .1 + i * .055, .001); rivet(g, q.x, q.y, q.z, .007); }
+      run(8, u => skin(s * lerp(.75, Math.PI - .75, u), .345, .008), .015, leather); { const q = skin(s * .75, .335, .02); put(g, box(.036, .03, .012), gold, q.x, q.y, q.z, -.7, s * .6); } for (let i = 0; i < 2; i++) put(g, box(.026, .02, .1), leather, s * (skin(Math.PI / 2, .1 + i * .08).x - .006), .1 + i * .08, 0);
+      for (const [a0, a1, y1] of [[.13, .3, .3], [.3, .68, .285], [.48, 1.02, .25]]) run(9, u => skin(Math.PI + s * lerp(a0, a1, u), lerp(crest(Math.PI + a0) - .004, y1, u), -.0005), .0038, steel); // flutes fanning up over the shoulder blade
+      run(16, u => skin(Math.PI + s * u * (EDGE[1] - Math.PI), crest(Math.PI + s * u * (EDGE[1] - Math.PI)), .009), .0045, gold); for (const u of [.22, .5, .8]) { const a = Math.PI + s * u * (EDGE[1] - Math.PI), q = skin(a, crest(a) - .018, .009); rivet(g, q.x, q.y, q.z, .006); }
+    }
+    for (let i = 2; i >= 0; i--) put(g, hoop(.05 - i * .034, .004 - i * .034), shell);
+    // baldric, front and back
+    for (const back of [0, 1]) run(18, u => { const a = lerp(1.45, -1.4, u); return skin(back ? Math.PI - a : a, lerp(.34, .03, u), back ? lerp(.002, .015, clamp(u * 1.8)) : .012); }, back ? .0125 : .0155, leather, 6);
+    { const q = skin(.1, .2, .026), m = put(g, box(.042, .036, .014), gold, q.x, q.y, q.z, 0, .1, -.7); m.castShadow = true; }
   });
   // hips: buckle, leather strips, pouches, dagger
   S(rig.hips, g => {
