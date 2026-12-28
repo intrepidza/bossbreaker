@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { V, rnd, lerp, clamp } from './rig.js';
 import { skin, crest, EDGE, hoop } from './cuirass.js';
+import { strips, hems } from './hips.js';
 
 // Collapse a group of meshes into one mesh per material
 export function bake(group) {
@@ -120,10 +121,10 @@ export function detailKnight(rig, { steel, dark, cloth, leather, mail, sword, sh
   // hips: buckle, leather strips, pouches, dagger
   S(rig.hips, g => {
     ring(g, .18, .007, gold, .128); ring(g, .18, .007, gold, .072); put(g, new T.TorusGeometry(.026, .006, 5, 12), gold, 0, .1, .19);
-    for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283 + .22; if (Math.abs(Math.sin(a)) < .3) continue; put(g, box(.05, .17, .011), hideS, Math.sin(a) * .178, -.02, Math.cos(a) * .172, -Math.cos(a) * .12, a, Math.sin(a) * .1); rivet(g, Math.sin(a) * .192, -.085, Math.cos(a) * .186, .007); }
+    for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283 + .22; if (Math.abs(Math.sin(a)) < .3) continue; rivet(g, Math.sin(a) * .203, -.085, Math.cos(a) * .197, .007); } put(g, strips(), hideS);
     for (const [a, w] of [[1.95, .062], [-2.0, .05]]) { put(g, box(w, .062, .04), leather, Math.sin(a) * .2, .055, Math.cos(a) * .2, 0, a); put(g, box(w * 1.08, .024, .046), leather, Math.sin(a) * .203, .083, Math.cos(a) * .203, 0, a); rivet(g, Math.sin(a) * .228, .07, Math.cos(a) * .228, .007); }
-    rod(g, V(-.215, .08, .03), V(-.245, -.16, -.07), .017, .008, leather, 6); rod(g, V(-.213, .085, .032), V(-.202, .175, .068), .01, .01, dark, 6); put(g, box(.05, .012, .018), gold, -.213, .09, .034, .4); put(g, sph(.013, 7, 5), gold, -.2, .183, .071);
-    for (const z of [.176, -.176]) for (const s of [1, -1]) put(g, box(.008, .33, .006), gold, s * .098, -.115, z * (1 + .0), z > 0 ? -.12 : .12);
+    { const d = new T.Group(); d.position.set(-.255, .09, .03); d.rotation.z = -.1; g.add(d); rod(d, V(-.002, -.01, 0), V(-.032, -.25, -.1), .017, .008, leather, 6); rod(d, V(0, -.005, .002), V(.011, .085, .038), .01, .01, dark, 6); put(d, box(.05, .012, .018), gold, 0, 0, .004, .4); put(d, sph(.013, 7, 5), gold, .013, .093, .041); } // outside the plate on that hip
+    put(g, hems(), gold);
   });
   rig.side.forEach(f => {
     const s = f.s; // shoulder lames join the plate that can be knocked off

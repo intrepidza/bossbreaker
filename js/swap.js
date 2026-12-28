@@ -9,7 +9,7 @@ const EASE = .1, HOME = [[.75, -1, -.45], [-.75, -1, -.45]]; // seconds a thing 
 const named = p => Object.fromEntries(CH.map((c, i) => [c, p[i]]));
 // where each thing hangs or is held: part of the body, place, turn (ZYX: lay the thing flat first, then tilt it across the back)
 const SLOTS = {
-  sword: { hand: [R => R.side[1].hand], away: [R => R.hips, [.225, .1, .06], [Math.PI + .5, 0, .1]] },
+  sword: { hand: [R => R.side[1].hand], away: [R => R.hips, [.272, .1, .06], [Math.PI + .5, 0, .1]] },
   shield: { hand: [R => R.side[0].hand, [0, 0, .06]], away: [R => R.chest, [0, .14, -.285], [.06, Math.PI, .2]] },
   axe: { hand: [R => R.side[1].hand], away: [R => R.chest, [.02, .13, -.275], [0, Math.PI / 2, .8]] },
 };

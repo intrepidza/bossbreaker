@@ -10,6 +10,7 @@ import { EARS, makeEars } from './ears.js';
 import { MOUTH, JAW, makeMouth } from './mouth.js';
 import { HANDS, makeHand } from './hands.js';
 import { body, back } from './cuirass.js';
+import { plates, cloth as flapOf, follow } from './hips.js';
 import { PILLAR, stoneMats, dressStone } from './pillar.js';
 
 const std = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: .8, ...o });
@@ -28,8 +29,8 @@ export function makeKnight(scene) {
   const steel = std(0x9aa0a3, { metalness: .75, roughness: .38 }), dark = std(0x3b3a3d, { metalness: .5, roughness: .55 }), cloth = std(0x7c1a1d, { roughness: .95 }), leather = std(0x4a3426), mail = std(0x5c5d61, { metalness: .5, roughness: .65 });
   // hips + skirt
   add(rig.hips, cyl(.172, .182, .22), mail, 0, .03); add(rig.hips, cyl(.175, .175, .055), leather, 0, .1); add(rig.hips, box(.07, .06, .03), steel, 0, .1, .17);
-  add(rig.hips, box(.2, .36, .025), cloth, 0, -.12, .16, -.12); add(rig.hips, box(.22, .32, .025), cloth, 0, -.11, -.16, .12);
-  const tassets = []; for (const s of [1, -1]) tassets.push(add(rig.hips, box(.03, .2, .2), steel, s * .205, -.03, 0, 0, 0, s * .25));
+  add(rig.hips, flapOf(1), cloth); add(rig.hips, flapOf(-1), cloth);
+  const tassets = plates(rig, steel); // hips.js
   // torso
   add(rig.chest, body(), steel); add(rig.chest, back(), steel); // as many pieces as ever: a saved replay counts them (tape.js, kind)
   add(rig.chest, box(.02, .3, .03), dark, 0, .16, .142); add(rig.chest, cyl(.085, .13, .1), mail, 0, .38);
@@ -66,7 +67,8 @@ export function makeKnight(scene) {
   const tip = new T.Object3D(), hilt = new T.Object3D(); tip.position.y = 1.05; hilt.position.y = .12; sword.add(tip, hilt);
   const { feathers } = detailKnight(rig, { steel, dark, cloth, leather, mail, sword, shield, plume });
   const axe = makeAxe({ dark, leather }), axeTip = new T.Object3D(), axeHilt = new T.Object3D(); axeTip.position.y = 1.12; axeHilt.position.y = .45; axe.add(axeTip, axeHilt); rig.chest.add(axe); axe.traverse(m => { m.userData.noWear = true; });
-  const cape = makeCape(scene, rig, cloth, 1, { over: [[rig.hips, 0, -.2, 0, .25], [rig.hips, 0, .1, 0, .212], [rig.hips, .15, -.06, -.01, .2], [rig.hips, -.15, -.06, -.01, .2], [rig.hips, .15, .05, -.03, .165], [rig.hips, -.15, .05, -.03, .165]] }); return { rig, axe, axeTip, axeHilt, sword, shield, flask, tip, hilt, cape, bladeMat, halo, stains: new Stains([rig.root], cape.mesh, { armour: (sword.traverse(m => { m.userData.noWear = true; }), [rig.root]) }),
+  const cape = makeCape(scene, rig, cloth, 1, { over: [[rig.hips, 0, -.2, 0, .27], [rig.hips, 0, -.06, 0, .245], [rig.hips, 0, .1, 0, .22], [rig.hips, .15, -.08, -.02, .21], [rig.hips, -.15, -.08, -.02, .21], [rig.hips, .15, .05, -.03, .165], [rig.hips, -.15, .05, -.03, .165]] }); const hang = cape.draw; cape.draw = () => { hang(); follow(rig, tassets); }; // the hip plates go with his legs
+  return { rig, axe, axeTip, axeHilt, sword, shield, flask, tip, hilt, cape, bladeMat, halo, stains: new Stains([rig.root], cape.mesh, { armour: (sword.traverse(m => { m.userData.noWear = true; }), [rig.root]) }),
     // pieces that come off under repeated hard hits, in order
     loose: [{ at: 2, m: rig.side[1].pauldron }, { at: 3, m: [plume, ...feathers] }, { at: 4, m: [tassets[0]] }, { at: 5, m: rig.side[0].pauldron }, { at: 6, m: [tassets[1]] }] };
 }

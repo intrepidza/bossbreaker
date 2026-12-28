@@ -5,6 +5,8 @@ import { V, rnd, clamp } from './rig.js';
 import { Trail } from './fx.js';
 
 const MAX = 10, LIFE = .72, NIL = new T.Matrix4().makeScale(0, 0, 0);
+// an instanced mesh cannot draw a shape that bends (the plates at his hips, hips.js): the copies hang straight
+const still = g => { if (!g.morphAttributes.position) return g; const q = new T.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(g.index); q.boundingSphere = g.boundingSphere; return q; };
 export class Ghosts {
   constructor(g, player) {
     this.g = g; this.P = player; this.n = 0; this.live = Array.from({ length: MAX }, () => ({ t: 9, k: 0 })); this.gap = 0; this.time = { value: 0 }; this.acc = 0;
@@ -12,7 +14,7 @@ export class Ghosts {
     const frag = 'varying vec3 vn,ve; varying float a,wy; uniform float t; void main(){ float f=pow(1.-abs(dot(normalize(vn),ve)),1.6); float s=.5+.5*sin(wy*26.-t*15.); float al=a*(.46+.5*f+.12*s); if(al<.01)discard; gl_FragColor=vec4(mix(vec3(.10,.36,.98),vec3(.80,.94,1.),clamp(f*.95+.16*s,0.,1.)),al); }';
     this.mat = new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: this.time }, vertexShader: vert, fragmentShader: frag });
     this.pre = new T.ShaderMaterial({ colorWrite: false, uniforms: { t: this.time }, vertexShader: vert, fragmentShader: 'varying float a; void main(){ if(a<.02)discard; gl_FragColor=vec4(1.); }', transparent: true }); // depth first, so only the outer skin of each copy shows
-    this.parts = player.stains.m.filter(({ m, isCape }) => !isCape && m !== player.flask && m.geometry.boundingSphere.radius * m.getWorldScale(V()).x > .055).map(({ m }) => { const q = new T.InstancedMesh(m.geometry, this.mat, MAX); for (let i = 0; i < MAX; i++) { q.setMatrixAt(i, NIL); q.setColorAt(i, new T.Color(0, 0, 0)); } q.frustumCulled = false; q.visible = false; q.renderOrder = 2; g.scene.add(q); const d = new T.InstancedMesh(m.geometry, this.pre, MAX); d.instanceMatrix = q.instanceMatrix; d.instanceColor = q.instanceColor; d.frustumCulled = false; d.visible = false; d.renderOrder = 1.9; g.scene.add(d); return { m, q, d }; });
+    this.parts = player.stains.m.filter(({ m, isCape }) => !isCape && m !== player.flask && m.geometry.boundingSphere.radius * m.getWorldScale(V()).x > .055).map(({ m }) => { const geo = still(m.geometry), q = new T.InstancedMesh(geo, this.mat, MAX); for (let i = 0; i < MAX; i++) { q.setMatrixAt(i, NIL); q.setColorAt(i, new T.Color(0, 0, 0)); } q.frustumCulled = false; q.visible = false; q.renderOrder = 2; g.scene.add(q); const d = new T.InstancedMesh(geo, this.pre, MAX); d.instanceMatrix = q.instanceMatrix; d.instanceColor = q.instanceColor; d.frustumCulled = false; d.visible = false; d.renderOrder = 1.9; g.scene.add(d); return { m, q, d }; });
     // the cape is live cloth, so each stamp keeps its own copy
     this.capes = this.live.map(() => { const geo = player.cape.mesh.geometry.clone(), m = new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0x3f8dff, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide, toneMapped: false })); m.frustumCulled = false; m.visible = false; m.renderOrder = 2; g.scene.add(m); return m; });
     this.silk = new Trail(g.scene, 0x6cb2ff, .4); this.silk.gain = .28; // sheet of light drawn out behind the body
