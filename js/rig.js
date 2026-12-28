@@ -213,9 +213,11 @@ export class Rig {
       const fy = wrap(f.yaw - this.yaw) * (1 - fw);
       a0.set(f.s * D.hipW, -.05, 0).applyMatrix4(this.hips.matrix);
       a2.set(a1.x - Math.sin(fy) * D.hockZ, a1.y + D.hockY, a1.z - Math.cos(fy) * D.hockZ);
+      if (D.ankle) a2.set(0, D.hockY, 0).applyEuler(_e.set(f.pitch + fw * .5, fy, 0, 'YXZ')).add(a1); // ankle: the shin meets the boot where it tips, not straight above the sole
       const e = ik2(a0, a2, D.th, D.sh, pole.set(f.s * .22 + Math.sin(fy) * .5, .15, 1), f.th, f.sh);
       f.ft.position.copy(a1); f.ft.rotation.set(f.pitch + fw * .5, fy, 0, 'YXZ');
       if (D.hockZ) { f.mt.position.copy(e); basisY(f.mt, a3.subVectors(a1, e).setY(a3.y + .06), pole); }
+      else if (D.ankle) f.ft.position.set(0, -D.hockY, 0).applyEuler(f.ft.rotation).add(e);
       else f.ft.position.copy(e).y -= D.hockY;
     }
     this.root.updateMatrixWorld(true);

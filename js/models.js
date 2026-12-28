@@ -22,7 +22,7 @@ const box = (x, y, z) => new T.BoxGeometry(x, y, z);
 
 // ---------- knight ----------
 export function makeKnight(scene) {
-  const rig = new Rig({ pivot: .95, hipH: .93, spine: .2, neckY: .42, neckZ: .01, shW: .225, shY: .32, ua: .3, fa: .29, hipW: .118, th: .45, sh: .45, hockY: .09, hockZ: 0,
+  const rig = new Rig({ pivot: .95, hipH: .93, spine: .2, neckY: .42, neckZ: .01, shW: .225, shY: .32, ua: .3, fa: .29, hipW: .118, th: .45, sh: .45, hockY: .09, hockZ: 0, ankle: true,
     stance: [.165, .15], walk: 1.6, run: 4.6, strideW: 1.35, strideR: 2.7, liftW: .1, liftR: .3, kick: .17, runDuty: .35, lead: .34, heel: .12, stepMin: .3, stepT: .17, flK: 260, flC: 17 }, scene);
   const steel = std(0x9aa0a3, { metalness: .75, roughness: .38 }), dark = std(0x3b3a3d, { metalness: .5, roughness: .55 }), cloth = std(0x7c1a1d, { roughness: .95 }), leather = std(0x4a3426), mail = std(0x5c5d61, { metalness: .5, roughness: .65 });
   // hips + skirt
@@ -64,10 +64,11 @@ export function makeKnight(scene) {
   const tip = new T.Object3D(), hilt = new T.Object3D(); tip.position.y = 1.05; hilt.position.y = .12; sword.add(tip, hilt);
   const { feathers } = detailKnight(rig, { steel, dark, cloth, leather, mail, sword, shield, plume });
   const axe = makeAxe({ dark, leather }), axeTip = new T.Object3D(), axeHilt = new T.Object3D(); axeTip.position.y = 1.12; axeHilt.position.y = .45; axe.add(axeTip, axeHilt); rig.chest.add(axe); axe.traverse(m => { m.userData.noWear = true; });
-  const cape = makeCape(scene, rig, cloth); return { rig, axe, axeTip, axeHilt, sword, shield, flask, tip, hilt, cape, bladeMat, halo, stains: new Stains([rig.root], cape.mesh, { armour: (sword.traverse(m => { m.userData.noWear = true; }), [rig.root]) }),
+  const cape = makeCape(scene, rig, cloth, 1, { over: [[rig.hips, 0, -.2, 0, .25], [rig.hips, 0, .1, 0, .212], [rig.hips, .15, -.06, -.01, .2], [rig.hips, -.15, -.06, -.01, .2], [rig.hips, .15, .05, -.03, .165], [rig.hips, -.15, .05, -.03, .165]] }); return { rig, axe, axeTip, axeHilt, sword, shield, flask, tip, hilt, cape, bladeMat, halo, stains: new Stains([rig.root], cape.mesh, { armour: (sword.traverse(m => { m.userData.noWear = true; }), [rig.root]) }),
     // pieces that come off under repeated hard hits, in order
     loose: [{ at: 2, m: rig.side[1].pauldron }, { at: 3, m: [plume, ...feathers] }, { at: 4, m: [tassets[0]] }, { at: 5, m: rig.side[0].pauldron }, { at: 6, m: [tassets[1]] }] };
 }
+// over: more round shapes the cloth must lie over, such as the plates and pouches at his hips
 // size: how much bigger than the knight its wearer is. o: a different cut of cloth: cols and rows of points, across (width at the shoulders), spread (width further down), long (length), thick (half its thickness in metres), calm (how heavily it hangs)
 export function makeCape(scene, rig, mat, size = 1, o = {}) { // verlet cloth pinned to the shoulders
   const W = o.cols || 7, H = o.rows || 9, across = o.across || .42, spread = (o.spread || 1) * 6 / (W - 1), thick = o.thick || 0, air = 1 - (o.calm || 0), rest = .125 * size * (o.long || 1) * 8 / (H - 1), P = [], O = [], g = new T.PlaneGeometry(1, 1, W - 1, H - 1), pos = g.attributes.position;
@@ -83,7 +84,7 @@ export function makeCape(scene, rig, mat, size = 1, o = {}) { // verlet cloth pi
       if (!P.length) reset(); if (h <= 0) return; time += h; const dr = Math.exp(-4.2 * h);
       for (let k = W; k < P.length; k++) { const v = P[k], o = O[k]; d.subVectors(v, o).multiplyScalar(dr); if (d.lengthSq() > .04) d.setLength(.2); o.copy(v); v.add(d); v.y -= (11 + 6 * (1 - air)) * h * h; const row = k / W | 0, u = row / (H - 1), wave = Math.sin(time * 9.5 - row * 1.05 + (k % W) * .35), G = wind.gust * u; // a billow that runs down the cloth, stronger towards the hem
         v.x += (wind.x * 5.4 - wind.z * wave * 8) * (.35 + u) * h * h; v.z += (wind.z * 5.4 + wind.x * wave * 8) * (.35 + u) * h * h; v.y += (1.2 + Math.sin(time * 12.3 - row * 1.4) * 7) * G * h * h; }
-      const cols = [[rig.chest, 0, .2, .0, .235], [rig.chest, 0, .02, 0, .2], [rig.hips, 0, -.05, 0, .215], [rig.side[0].th, 0, .25, 0, .155], [rig.side[1].th, 0, .25, 0, .155], [rig.side[0].sh, 0, .15, 0, .125], [rig.side[1].sh, 0, .15, 0, .125]];
+      const cols = [[rig.chest, 0, .2, .0, .235], [rig.chest, 0, .02, 0, .2], [rig.hips, 0, -.05, 0, .215], [rig.side[0].th, 0, .25, 0, .155], [rig.side[1].th, 0, .25, 0, .155], [rig.side[0].sh, 0, .15, 0, .125], [rig.side[1].sh, 0, .15, 0, .125], ...(o.over || [])];
       for (let it = 0; it < 4; it++) {
         for (let i = 0; i < W; i++) pin(i, P[i]);
         for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i; if (j) link(k - W, k, rest, j === 1); if (i && j) link(k - 1, k, (.07 + j * .006 * 8 / (H - 1)) * size * spread); }
