@@ -21,6 +21,11 @@ const STAND = { feet: [[.13, .24, .1], [.2, -.22, .9]], pose: { hy: .095, hz: -.
 export const IDLE = { breath: 1, sway: 1 };
 const BREATH = chans({ hy: .013, hz: -.004, cp: -.05, np: -.02, rx: -.01, ry: .024, rz: -.006, by: .03, lx: .008, ly: .026, lz: -.006 }), SIDE = chans({ hx: .026, hr: -.022, cr: .032, nr: .01, rx: .021, lx: .021, bx: .025 }), ROCK = chans({ hz: .021, hy: -.009, hp: .014, cp: .008, rz: .021, lz: .025, by: -.03 }), TWIST = chans({ hw: .026, cw: .022, rz: .015, lz: -.015 });
 
+// his face follows the boss. turn: how far his head goes round from his chest, either way (radians, about 70 degrees); up, down: how far it tips; behind: with the boss this far round from straight ahead he starts to give up,
+// and by the second he looks where he is going, so his head never swings from one shoulder to the other. on: 0 is off. Only the head moves
+export const GAZE = { on: 1, turn: 1.2, up: .6, down: .5, behind: [1.9, 2.6] };
+const AWAY = new Set(['drink', 'cyclone', 'held', 'thrown', 'impaled', 'stunned', 'snared', 'die']), gz = V(), gk = V(); // moves where his head has something else to do
+
 // the shield when he is not behind it: carried a little lower than the poses are drawn (drop, metres). In a sword attack the hand also stays this far in front of his chest and out to the side, however he twists,
 // so the arm is always behind the shield (strapped() in rig.js does the rest). Only the left arm: the sword goes where it always went
 const CARRY = { drop: .1, fore: .27, side: .4, ease: .08 }, RAISED = new Set(['brace', 'charge', 'bash', 'skid']), least = (a, b) => b + (a - b + Math.hypot(a - b, CARRY.ease)) / 2;
@@ -121,10 +126,10 @@ export class Player {
     this.g = g; Object.assign(this, makeKnight(g.scene)); this.swordTip = this.tip; this.swordHilt = this.hilt; this.trail = new Trail(g.scene, 0xfff4e0, .15);
     this.pos = this.rig.root.position; this.vel = V(); this.push = V(); this.target = new Float32Array(NC); this.ablaze = new Ablaze(g, this, .46, 2.15, .5); this.whirl = new Whirl(g); this.mend = new Mend(g, this); this.ghosts = new Ghosts(g, this); this.lost = null; this.beam = beam(g.scene); this.swap = new Swap(this, P0, AXE0);
     this.rig.onStep = sp => { if (sp > .5 && this.pos.y < .05) { sfx.step(clamp(sp / 5, .25, 1)); g.fx.dust(this.pos.x, this.pos.z, sp > 5 ? 3 : 1, .7, .2, .2); } };
-    this.rig.stand = STAND.feet; this.reset();
+    this.rig.stand = STAND.feet; this.rig.gaze = (p, h) => this.watch(p, h); this.reset();
   }
   reset() {
-    this.doll?.dispose(); this.doll = null; this.blow = V(); this.equip('sword'); for (const f of this.rig.side) f.bend.w = 0; this.ghosts.clear();
+    this.doll?.dispose(); this.doll = null; this.look = { y: 0, p: 0, vy: 0, vp: 0 }; this.blow = V(); this.equip('sword'); for (const f of this.rig.side) f.bend.w = 0; this.ghosts.clear();
     this.hp = this.hpMax = 100; this.st = this.stMax = 100; this.stDelay = 0; this.flasks = 4; this.pos.set(0, 0, -8); this.vel.set(0, 0, 0); this.push.set(0, 0, 0); this.rig.yaw = 0;
     this.state = 'move'; this.clip = null; this.t = 0; this.inv = 0; this.guard = 0; this.guardT = 9; this.guardOff = 9; this.chain = 0; this.blocking = false; this.sprinting = false; this.sprintT = 0; this.combo = 0; this.charge = 0; this.rig.resetFeet(); this.rig.blend = 1; this.showFlask(false);
     this.vy = 0; this.airborne = false; this.brace = 0; this.lungeT = 0; this.still = 1; this.pastYaw = null; this.scrapeT = 0; this.aimLow = this.low = 0; this.bleed = 0; this.bleedT = 0; this.burn = 0; this.burnRolls = 0; this.cutPups = new Set(); this.spikeSafe = 0; this.bounces = this.spin = this.curl = 0; this.airW = 0; this.charged = false; this.glow = 0; this.arcT = 0; this.stains.clear(); this.hard = 0; for (const l of this.loose) for (const m of l.m) m.visible = true; this.carry = 1; this.target.set(P0); this.holdShield(.001); this.rig.apply(this.target, .001); this.cape.reset(); this.trail.a = [];
@@ -296,6 +301,18 @@ export class Player {
     p[I.ly] -= CARRY.drop * this.carry * smooth((p[I.ly] - .85) / .2); if (!swing) return; // an arm that already hangs low goes no lower
     cM.compose(cP.set(p[I.hx], R.D.hipH + p[I.hy], p[I.hz]), cQ.setFromEuler(cE.set(p[I.hp], p[I.hw], p[I.hr])), ONE); cM.multiply(cI.compose(cP.set(0, R.D.spine, 0), cQ.setFromEuler(cE.set(p[I.cp], p[I.cw], p[I.cr])), ONE)); // his chest, as this pose has it
     cP.set(p[I.lx], p[I.ly], p[I.lz]).applyMatrix4(cI.copy(cM).invert()); cP.z = least(cP.z, CARRY.fore); cP.x = least(cP.x, CARRY.side); cP.applyMatrix4(cM); p[I.lx] = cP.x; p[I.ly] = cP.y; p[I.lz] = cP.z;
+  }
+  // how far his head is turned from where the pose has it, so that he looks at the boss. p: the pose as it is right now
+  watch(p, h) {
+    const L = this.look, g = this.g, B = g.boss, G = GAZE; if (g.cut?.placed || !B) { L.y = L.p = L.vy = L.vp = 0; return L; }
+    const chest = p[I.hw] + p[I.cw]; let y = 0, q = 0;
+    if (G.on && (B.alive || g.cut) && !AWAY.has(this.state)) {
+      gz.setFromMatrixPosition(B.rig.neck.matrixWorld); gk.setFromMatrixPosition(this.rig.neck.matrixWorld); const dx = gz.x - gk.x, dz = gz.z - gk.z, d = Math.hypot(dx, dz), to = wrap(Math.atan2(dx, dz) - this.rig.yaw);
+      const w = (1 - smooth((Math.abs(to) - G.behind[0]) / (G.behind[1] - G.behind[0]))) * smooth((d - .25) / .6) * (1 - smooth(Math.hypot(wrap(p[I.tp]), p[I.tr]) / .5)); // not while he is head over heels
+      y = (clamp(to, chest - G.turn, chest + G.turn) - p[I.nw]) * w; q = (clamp(Math.atan2(gk.y - gz.y, d), -G.up, G.down) - p[I.np]) * w * (this.clip ? .5 : .85);
+    }
+    L.vy += (170 * (y - L.y) - 26 * L.vy) * h; L.vp += (170 * (q - L.p) - 26 * L.vp) * h; L.y += L.vy * h; L.p += L.vp * h; // eases off and eases in, about a third of a second
+    const at = p[I.nw] + L.y, ok = clamp(at, Math.min(p[I.nw], chest - G.turn), Math.max(p[I.nw], chest + G.turn)); if (ok !== at) { L.y = ok - p[I.nw]; L.vy = 0; } return L; // whatever his shoulders do in the meantime
   }
   airLegs(h) {
     const p = this.target; this.airW = damp(this.airW, this.airborne ? 1 : 0, this.airborne ? 22 : 34, h);

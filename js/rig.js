@@ -128,7 +128,7 @@ function strapped(f, chest, k) {
 }
 
 // ---------- rig ----------
-const WRIST = .95, _k4 = new T.Quaternion();
+const AHEAD = { y: 0, p: 0 }, WRIST = .95, _k4 = new T.Quaternion();
 const X = V(1, 0, 0), Y = V(0, 1, 0), a0 = V(), a1 = V(), a2 = V(), a3 = V(), pole = V();
 export class Rig {
   constructor(D, scene) {
@@ -213,8 +213,9 @@ export class Rig {
     this.hips.position.set(p[I.hx], D.hipH + p[I.hy], p[I.hz]);
     this.hips.quaternion.setFromEuler(_e.set(p[I.hp] + F.p * .35, p[I.hw] + F.y * .3, p[I.hr] + F.r * .35));
     this.chest.quaternion.setFromEuler(_e.set(p[I.cp] + F.p * .8, p[I.cw] + F.y * .8, p[I.cr] + F.r * .8));
+    const L = this.gaze ? this.gaze(p, h) : AHEAD; // where he is looking, on top of the pose
     this.neck.quaternion.copy(this.hips.quaternion).multiply(this.chest.quaternion).invert()
-      .multiply(_q.setFromEuler(_e.set(p[I.np] + F.p * 1.3, p[I.nw] + F.y * 1.2, p[I.nr] + F.r)));
+      .multiply(_q.setFromEuler(_e.set(p[I.np] + L.p + F.p * 1.3, p[I.nw] + L.y + F.y * 1.2, p[I.nr] + F.r)));
     this.jaw.rotation.x = p[I.jw] * (this.gape || 1); /* gape: under 1 for a jaw too heavy to swing right down */
     if (this.lung !== undefined) { const l = this.lung; this.chest.scale.set(1 + l * .085, 1 + l * .04, 1 + l * .15); this.neck.scale.set(1 / this.chest.scale.x, 1 / this.chest.scale.y, 1 / this.chest.scale.z); } // ribcage fills; the head keeps its size
     this.hips.updateMatrix(); this.chest.updateMatrix(); this.chestM.multiplyMatrices(this.hips.matrix, this.chest.matrix);
