@@ -231,6 +231,7 @@ export class Rig {
       else if (L) { basisZ(f.hand, a2, Y); if (this.strap > .01) strapped(f, this.chestM, this.strap); }
       else { const k = this.inline || 0; if (k > 0) { a2.normalize().lerp(a3, k); a3.lerp(X, k); } basisY(f.hand, a2, a3); } // inline: 1 = blade carries on in a straight line from the forearm
     }
+    this.hold?.(h); // a second hand on what the first one carries
     // legs
     this.root.updateMatrixWorld(true);
     const fw = clamp(p[I.fw]);

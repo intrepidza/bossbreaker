@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { V, I, NC, pose, makeClip, sample, rootSpeed, clamp, lerp, damp, smooth, wrap, turn, segDist, rnd } from './rig.js';
+import { V, I, NC, ik2, pose, makeClip, sample, rootSpeed, clamp, lerp, damp, smooth, wrap, turn, segDist, rnd } from './rig.js';
 import { makeKnight } from './models.js';
 import { Trail } from './fx.js';
 import { sfx } from './audio.js';
@@ -24,6 +24,9 @@ const BREATH = chans({ hy: .013, hz: -.004, cp: -.05, np: -.02, rx: -.01, ry: .0
 // his face follows the boss. turn: how far his head goes round from his chest, either way (radians, about 70 degrees); up, down: how far it tips; behind: with the boss this far round from straight ahead he starts to give up,
 // and by the second he looks where he is going, so his head never swings from one shoulder to the other. on: 0 is off. Only the head moves
 export const GAZE = { on: 1, turn: 1.2, up: .6, down: .5, behind: [1.9, 2.6] };
+// the axe on foot, between attacks: held closer and more across him than the attacks start from, so that both hands reach it. pose: laid over AXE0, run: over AXERUN
+export const PORT = { pose: { rx: .08, ry: .12, rz: -.08, bx: -.25, by: -.15 }, run: { rx: .06, rz: -.1 } };
+const HAFT = [.13, .4], REACH = .584, hS = V(), hB = V(), hV = V(), hP = V(); // the axe: how far below his right hand the left one may take the haft (metres), and how far that arm reaches
 const AWAY = new Set(['drink', 'cyclone', 'held', 'thrown', 'impaled', 'stunned', 'snared', 'die']), gz = V(), gk = V(); // moves where his head has something else to do
 
 // the shield when he is not behind it: carried a little lower than the poses are drawn (drop, metres). In a sword attack the hand also stays this far in front of his chest and out to the side, however he twists,
@@ -126,13 +129,13 @@ export class Player {
     this.g = g; Object.assign(this, makeKnight(g.scene)); this.swordTip = this.tip; this.swordHilt = this.hilt; this.trail = new Trail(g.scene, 0xfff4e0, .15);
     this.pos = this.rig.root.position; this.vel = V(); this.push = V(); this.target = new Float32Array(NC); this.ablaze = new Ablaze(g, this, .46, 2.15, .5); this.whirl = new Whirl(g); this.mend = new Mend(g, this); this.ghosts = new Ghosts(g, this); this.lost = null; this.beam = beam(g.scene); this.swap = new Swap(this, P0, AXE0);
     this.rig.onStep = sp => { if (sp > .5 && this.pos.y < .05) { sfx.step(clamp(sp / 5, .25, 1)); g.fx.dust(this.pos.x, this.pos.z, sp > 5 ? 3 : 1, .7, .2, .2); } };
-    this.rig.stand = STAND.feet; this.rig.gaze = (p, h) => this.watch(p, h); this.reset();
+    this.rig.stand = STAND.feet; this.rig.gaze = (p, h) => this.watch(p, h); this.rig.hold = h => this.haft(h); this.reset();
   }
   reset() {
     this.doll?.dispose(); this.doll = null; this.look = { y: 0, p: 0, vy: 0, vp: 0 }; this.blow = V(); this.equip('sword'); for (const f of this.rig.side) f.bend.w = 0; this.ghosts.clear();
     this.hp = this.hpMax = 100; this.st = this.stMax = 100; this.stDelay = 0; this.flasks = 4; this.pos.set(0, 0, -8); this.vel.set(0, 0, 0); this.push.set(0, 0, 0); this.rig.yaw = 0;
     this.state = 'move'; this.clip = null; this.t = 0; this.inv = 0; this.guard = 0; this.guardT = 9; this.guardOff = 9; this.chain = 0; this.blocking = false; this.sprinting = false; this.sprintT = 0; this.combo = 0; this.charge = 0; this.rig.resetFeet(); this.rig.blend = 1; this.showFlask(false);
-    this.vy = 0; this.airborne = false; this.brace = 0; this.lungeT = 0; this.still = 1; this.pastYaw = null; this.scrapeT = 0; this.aimLow = this.low = 0; this.bleed = 0; this.bleedT = 0; this.burn = 0; this.burnRolls = 0; this.cutPups = new Set(); this.spikeSafe = 0; this.bounces = this.spin = this.curl = 0; this.airW = 0; this.charged = false; this.glow = 0; this.arcT = 0; this.stains.clear(); this.hard = 0; for (const l of this.loose) for (const m of l.m) m.visible = true; this.carry = 1; this.target.set(P0); this.holdShield(.001); this.rig.apply(this.target, .001); this.cape.reset(); this.trail.a = [];
+    this.vy = 0; this.airborne = false; this.brace = 0; this.lungeT = 0; this.still = 1; this.pastYaw = null; this.scrapeT = 0; this.aimLow = this.low = 0; this.bleed = 0; this.bleedT = 0; this.burn = 0; this.burnRolls = 0; this.cutPups = new Set(); this.spikeSafe = 0; this.bounces = this.spin = this.curl = 0; this.airW = 0; this.charged = false; this.glow = 0; this.arcT = 0; this.stains.clear(); this.hard = 0; for (const l of this.loose) for (const m of l.m) m.visible = true; this.carried = 1; this.target.set(P0); this.holdShield(.001); this.rig.apply(this.target, .001); this.cape.reset(); this.trail.a = [];
   }
   showFlask(v) { this.flask.visible = v; this.axe.visible = this.sword.visible = true; (this.weapon === 'axe' ? this.axe : this.sword).visible = !v || !!this.lost; }
   // ---- his weapon knocked out of his hand: it flies, lands and waits for him. Until he has it he can roll, jump, drink and, if it was the sword, still hold his shield up ----
@@ -156,6 +159,16 @@ export class Player {
   }
   // second hand on the haft, a forearm's length below the first
   grip(p) { if (!this.axed || ONE_HAND.has(this.state) || this.g.cut) return; const l = Math.hypot(p[I.bx], p[I.by], p[I.bz]) || 1, k = .4 / l; p[I.lx] = p[I.rx] - p[I.bx] * k + .03; p[I.ly] = p[I.ry] - p[I.by] * k; p[I.lz] = p[I.rz] - p[I.bz] * k; p[I.sx] = .8; p[I.sy] = .1; p[I.sz] = .5; }
+  // a: how much of the way he carries the axe on foot, b: how much of the way he runs with it. An attack comes back to it once its blow is over
+  port(a, b) { const p = this.target; for (const c in PORT.pose) p[I[c]] += PORT.pose[c] * a; for (const c in PORT.run) p[I[c]] += PORT.run[c] * b; }
+  // and where it really goes, once his body and right arm are posed: on the haft, as far down as the arm reaches. The axe itself never moves for it
+  haft(h) {
+    const R = this.rig, [L, F] = R.side, two = this.axed && !ONE_HAND.has(this.state) && !this.g.cut && this.axe.parent === F.hand; this.both = damp(this.both || 0, two ? 1 : 0, 16, h); if (this.both < .002) return;
+    hS.set(R.D.shW, R.D.shY, 0).applyMatrix4(R.chestM); hB.set(0, 1, 0).applyQuaternion(F.hand.quaternion); hV.subVectors(hS, F.hand.position);
+    const near = -hV.dot(hB), gap = hV.lengthSq() - near * near, half = Math.sqrt(Math.max(0, REACH * REACH - gap)); // near: how far down the haft is closest to his shoulder; half: how far either side of that he can reach
+    hV.copy(F.hand.position).addScaledVector(hB, -clamp(clamp(HAFT[1], near - half, near + half), ...HAFT)); hV.lerpVectors(L.hand.position, hV, this.both);
+    L.hand.position.copy(ik2(hS, hV, R.D.ua, R.D.fa, hP.set(.75, -1, -.45), L.ua, L.fa));
+  }
   get free() { return this.state === 'move' || (this.clip && this.t >= this.clip.cancel && this.state !== 'die'); }
   get invulnerable() { return this.inv > 0 || (this.state === 'roll' && this.t > IFR[0] && this.t < IFR[1]) || this.state === 'die' || this.state === 'riposte' || this.state === 'snared' || CAUGHT.has(this.state); }
   act(name, fade = .09) {
@@ -256,7 +269,7 @@ export class Player {
     tv.copy(this.vel).add(this.push); this.pos.addScaledVector(tv, h);
     const moving = (this.state === 'move' || BUSY.has(this.state) || this.state === 'charge') && this.vel.length() > .3; R.feet(h, moving, moving ? this.vel : tv);
     // pose
-    if (this.clip) { sample(this.clip, this.t, this.target); this.rigid = 0; } else this.locoPose(h); R.inline = damp(R.inline || 0, this.rigid || 0, this.clip ? 30 : 12, h);
+    if (this.clip) { sample(this.clip, this.t, this.target); this.rigid = 0; if (this.axed && !ONE_HAND.has(this.state)) this.port(this.state === 'jump' ? 1 : this.clip.hit ? smooth((this.t - this.clip.cancel) / Math.max(.1, this.clip.dur - this.clip.cancel)) : 0, 0); } else this.locoPose(h); R.inline = damp(R.inline || 0, this.rigid || 0, this.clip ? 30 : 12, h);
     this.airLegs(h); this.swap.relax(h);
     this.holdShield(h); R.apply(this.target, h); this.cape.update(h); this.checkHit(h);
   }
@@ -297,8 +310,8 @@ export class Player {
   // just before he is posed: where his shield arm really goes
   holdShield(h) {
     const p = this.target, R = this.rig, c = this.clip, arm = !this.axed && !this.swap.on && this.shield.parent === R.side[0].hand, swing = arm && !!c && (!!c.hit || this.state === 'jump');
-    R.strap = damp(R.strap || 0, swing ? 1 : 0, 18, h); this.carry = c ? damp(this.carry, !arm || RAISED.has(this.state) || this.g.cut ? 0 : 1, 18, h) : arm ? 1 - this.guard : 0;
-    p[I.ly] -= CARRY.drop * this.carry * smooth((p[I.ly] - .85) / .2); if (!swing) return; // an arm that already hangs low goes no lower
+    R.strap = damp(R.strap || 0, swing ? 1 : 0, 18, h); this.carried = c ? damp(this.carried, !arm || RAISED.has(this.state) || this.g.cut ? 0 : 1, 18, h) : arm ? 1 - this.guard : 0;
+    p[I.ly] -= CARRY.drop * this.carried * smooth((p[I.ly] - .85) / .2); if (!swing) return; // an arm that already hangs low goes no lower
     cM.compose(cP.set(p[I.hx], R.D.hipH + p[I.hy], p[I.hz]), cQ.setFromEuler(cE.set(p[I.hp], p[I.hw], p[I.hr])), ONE); cM.multiply(cI.compose(cP.set(0, R.D.spine, 0), cQ.setFromEuler(cE.set(p[I.cp], p[I.cw], p[I.cr])), ONE)); // his chest, as this pose has it
     cP.set(p[I.lx], p[I.ly], p[I.lz]).applyMatrix4(cI.copy(cM).invert()); cP.z = least(cP.z, CARRY.fore); cP.x = least(cP.x, CARRY.side); cP.applyMatrix4(cM); p[I.lx] = cP.x; p[I.ly] = cP.y; p[I.lz] = cP.z;
   }
@@ -423,6 +436,7 @@ export class Player {
   locoPose(h) {
     const p = this.target, R = this.rig, sp = this.vel.length(), w = this.runW = damp(this.runW || 0, smooth(clamp((sp - .8) / 3)), 9, h), g = this.guard, tm = this.g.time;
     for (let i = 0; i < NC; i++) p[i] = this.axed ? lerp(AXE0[i], AXERUN[i], w) : lerp(lerp(P0[i], PRUN[i], w * (1 - g)), PGUARD[i], g);
+    if (this.axed) this.port(1 - w, w);
     const ph = R.phase * Math.PI * 2, m = clamp(sp / 4.5, 0, 1.3) * (R.gaiting ? 1 : 0), rel = yawRel(this.vel, R.yaw), c = Math.cos(rel), run = w * m, fast = clamp((sp - 4.8) / 1.8);
     // `sw` peaks as the right leg trails: right arm and shoulder forward, right hip back
     const sw = Math.sin(ph - .9) * m, st = Math.sin(ph) * m, up = Math.cos(ph * 2 + .6);
