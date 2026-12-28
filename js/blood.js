@@ -37,7 +37,7 @@ export class Stains {
           .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (wr ? WEAR.normal : ''));
       }; mat.needsUpdate = true;
     };
-    for (const r of roots) r.traverse(m => addMesh(m, false)); if (cape) addMesh(cape, true);
+    for (const r of roots) r.traverse(m => addMesh(m, false)); for (const c of [cape || []].flat()) addMesh(c, true);
     this.plates = []; const geos = new Set(); // each battered geometry keeps its pristine shape for the next fight
     for (const r of armour || []) r.traverse(m => { if (!m.isMesh || !(m.material.metalness > .3) || m.userData.noWear || geos.has(m.geometry)) return; const g = m.geometry; geos.add(g); g.setAttribute('wear', new T.BufferAttribute(new Float32Array(g.attributes.position.count), 1)); this.plates.push({ m, orig: g.attributes.position.array.slice() }); });
   }

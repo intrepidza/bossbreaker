@@ -7,6 +7,7 @@ import { Ablaze, BURNS } from './vents.js';
 import { Ragdoll } from './ragdoll.js';
 import { Whirl, Mend } from './whirl.js';
 import { Ghosts } from './ghosts.js';
+import { Swap, WHEN } from './swap.js';
 
 // ---------- poses (metres, radians; right hand is -X) ----------
 const P0 = pose({ hy: -.05, hp: .06, hw: -.28, cp: .06, cw: .02, rx: -.4, ry: .93, rz: .16, bx: -.22, by: -.12, bz: 1, lx: .27, ly: 1.12, lz: .33, sx: .45, sy: .05, sz: 1 });
@@ -71,7 +72,6 @@ export const CLIPS = {
   charge: { cancel: 99, dur: 99, sta: 28, dmg: 70, post: 42, big: 1, keys: [[0, { _: 1 }], [.12, { hy: -.2, hw: -.5, hp: .5, cp: .2, cw: .1, np: .05, rx: -.5, ry: .95, rz: -.4, bx: -.1, by: .1, bz: 1, lx: .03, ly: 1.24, lz: .62, sx: .02, sy: .06, sz: 1 }]] },
   bash: { cancel: .42, keys: [[0, { _: 1, hy: -.2, hw: -.5, hp: .5, cp: .2, lx: .03, ly: 1.24, lz: .62, sx: .02, sz: 1, rx: -.5, ry: .95, rz: -.4 }], [.07, { hy: -.12, hw: .1, hp: .35, cw: -.35, lx: .02, ly: 1.42, lz: .78, sy: .25 }], [.2, {}], [.62, { _: 1 }]] },
   skid: { cancel: .38, keys: [[0, { _: 1, hy: -.2, hw: -.5, hp: .5, cp: .2, lx: .03, ly: 1.24, lz: .62, sx: .02, sz: 1, rx: -.5, ry: .95, rz: -.4 }], [.16, { hy: -.3, hz: -.12, hp: -.1, cp: .1, lx: .15, ly: 1.15, lz: .5 }], [.55, { _: 1 }]] },
-  swap: { cancel: .5, keys: [[0, { _: 1 }], [.2, { hy: -.06, hw: .1, cw: .25, cp: .1, rx: -.2, ry: 1.62, rz: -.24, bx: .1, by: .9, bz: -.3, lx: .3, ly: 1.0, lz: -.12, sx: 1, sz: 0 }], [.3, {}], [.55, { _: 1 }]] },
   // t waits at .3 while the turns are counted in updateClip
   cyclone: { hit: [.28, .34], cancel: .58, dmg: 12, post: 5, sta: 24, big: 1, stop: .035, keys: [[0, { _: 1 }], [.18, { hy: -.2, hw: -.5, cw: -.55, hp: .12, cp: .05, rx: -.42, ry: 1.2, rz: .12, bx: -.9, by: .12, bz: -.4 }], [.28, { hy: -.16, hw: .1, cw: .15, hp: .1, cp: .02, rx: -.1, ry: 1.16, rz: .56, bx: -.12, by: .02, bz: 1, fw: 1, flx: .2, fly: .02, flz: .1, frx: -.2, fry: .05, frz: -.12 }], [.34, {}], [.42, { fw: 0 }], [.46, { hy: -.24, hw: .3, cw: .4, hp: .3, cp: .2, rx: .2, ry: .9, rz: .5, bx: .6, by: -.35, bz: .7 }], [.56, {}], [.82, { _: 1 }]] },
   roll: { move: [[0, .5, 4.1]], cancel: .5, sta: 19, keys: [[0, { _: 1, hy: -.15, hp: .3, tp: 0 }],
@@ -108,12 +108,12 @@ const beam = scene => { const m = new T.Mesh(new T.CylinderGeometry(.2, .34, 3.4
 export class Player {
   constructor(g) {
     this.g = g; Object.assign(this, makeKnight(g.scene)); this.swordTip = this.tip; this.swordHilt = this.hilt; this.trail = new Trail(g.scene, 0xfff4e0, .15);
-    this.pos = this.rig.root.position; this.vel = V(); this.push = V(); this.target = new Float32Array(NC); this.ablaze = new Ablaze(g, this, .46, 2.15, .5); this.whirl = new Whirl(g); this.mend = new Mend(g, this); this.ghosts = new Ghosts(g, this); this.lost = null; this.beam = beam(g.scene);
+    this.pos = this.rig.root.position; this.vel = V(); this.push = V(); this.target = new Float32Array(NC); this.ablaze = new Ablaze(g, this, .46, 2.15, .5); this.whirl = new Whirl(g); this.mend = new Mend(g, this); this.ghosts = new Ghosts(g, this); this.lost = null; this.beam = beam(g.scene); this.swap = new Swap(this, P0, AXE0);
     this.rig.onStep = sp => { if (sp > .5 && this.pos.y < .05) { sfx.step(clamp(sp / 5, .25, 1)); g.fx.dust(this.pos.x, this.pos.z, sp > 5 ? 3 : 1, .7, .2, .2); } };
     this.reset();
   }
   reset() {
-    this.doll?.dispose(); this.doll = null; this.blow = V(); this.equip('sword'); this.ghosts.clear();
+    this.doll?.dispose(); this.doll = null; this.blow = V(); this.equip('sword'); for (const f of this.rig.side) f.bend.w = 0; this.ghosts.clear();
     this.hp = this.hpMax = 100; this.st = this.stMax = 100; this.stDelay = 0; this.flasks = 4; this.pos.set(0, 0, -8); this.vel.set(0, 0, 0); this.push.set(0, 0, 0); this.rig.yaw = 0;
     this.state = 'move'; this.clip = null; this.t = 0; this.inv = 0; this.guard = 0; this.guardT = 9; this.guardOff = 9; this.chain = 0; this.blocking = false; this.sprinting = false; this.sprintT = 0; this.combo = 0; this.charge = 0; this.rig.resetFeet(); this.rig.blend = 1; this.showFlask(false);
     this.vy = 0; this.airborne = false; this.brace = 0; this.lungeT = 0; this.pastYaw = null; this.scrapeT = 0; this.aimLow = this.low = 0; this.bleed = 0; this.bleedT = 0; this.burn = 0; this.burnRolls = 0; this.cutPups = new Set(); this.spikeSafe = 0; this.bounces = this.spin = this.curl = 0; this.airW = 0; this.charged = false; this.glow = 0; this.arcT = 0; this.stains.clear(); this.hard = 0; for (const l of this.loose) for (const m of l.m) m.visible = true; this.target.set(P0); this.rig.apply(P0, .001); this.cape.reset(); this.trail.a = [];
@@ -121,7 +121,7 @@ export class Player {
   showFlask(v) { this.flask.visible = v; this.axe.visible = this.sword.visible = true; (this.weapon === 'axe' ? this.axe : this.sword).visible = !v || !!this.lost; }
   // ---- his weapon knocked out of his hand: it flies, lands and waits for him. Until he has it he can roll, jump, drink and, if it was the sword, still hold his shield up ----
   disarm(from) {
-    if (this.lost || this.hp <= 0) return; const g = this.g, o = this.weapon === 'axe' ? this.axe : this.sword, y = Math.atan2(this.pos.x - from.x, this.pos.z - from.z) + rnd(1.45, 2.05) * (Math.random() < .5 ? -1 : 1), D = rnd(5.5, 7.5); /* off to one side, past him rather than behind: where it can be seen */ g.scene.attach(o); let x = this.pos.x + Math.sin(y) * D, z = this.pos.z + Math.cos(y) * D; const r = Math.hypot(x, z); if (r > 13) { x *= 13 / r; z *= 13 / r; }
+    if (this.lost || this.hp <= 0) return; if (this.swap.on) this.swap.settle(this.weapon); const g = this.g, o = this.weapon === 'axe' ? this.axe : this.sword, y = Math.atan2(this.pos.x - from.x, this.pos.z - from.z) + rnd(1.45, 2.05) * (Math.random() < .5 ? -1 : 1), D = rnd(5.5, 7.5); /* off to one side, past him rather than behind: where it can be seen */ g.scene.attach(o); let x = this.pos.x + Math.sin(y) * D, z = this.pos.z + Math.cos(y) * D; const r = Math.hypot(x, z); if (r > 13) { x *= 13 / r; z *= 13 / r; }
     this.lost = { o, t: 0, T: .95, from: o.position.clone(), to: V(x, 0, z), axe: this.weapon === 'axe', q: o.quaternion.clone(), yaw: rnd(6.28) }; this.blocking = false; this.lungeT = 0; sfx.parry(); sfx.clink(); g.fx.sparks(o.position, 50, [1, .85, .5], 10); g.note(`Your ${this.weapon} is gone: go and get it`);
   }
   seek(h) {
@@ -132,21 +132,21 @@ export class Player {
   }
   get axed() { return this.weapon === 'axe' && !this.lost; } // how he carries himself
   // whatever is not in his hands hangs on him: axe or shield across the back, sword at the hip
-  equip(w) {
-    const { rig: R, sword: s, shield: d, axe: a } = this, on = (p, o, x, y, z, rx = 0, ry = 0, rz = 0) => { p.add(o); o.position.set(x, y, z); o.rotation.set(rx, ry, rz, 'ZYX'); }; // ZYX: lay the thing flat first, then tilt it across the back
-    this.weapon = w; this.lost = null; this.blocking = false; this.brace = 0;
-    if (w === 'axe') { on(R.side[1].hand, a, 0, 0, 0); on(R.hips, s, .225, .1, .06, Math.PI + .5, 0, .1); on(R.chest, d, 0, .14, -.285, .06, Math.PI, .2); this.cape.press = [[0, .34, 0, -.2, .25]]; this.tip = this.axeTip; this.hilt = this.axeHilt; }
-    else { on(R.side[1].hand, s, 0, 0, 0); on(R.side[0].hand, d, 0, 0, .06); on(R.chest, a, .02, .13, -.275, 0, Math.PI / 2, .8); this.cape.press = [[-.5, .63, .56, -.41, .1], [-.5, .63, -.62, .75, .4]]; this.tip = this.swordTip; this.hilt = this.swordHilt; }
+  equip(w) { this.wield(w); this.lost = null; this.swap.settle(w); }
+  wield(w) { // the weapon that counts from now on, wherever it is still on its way from
+    this.weapon = w; this.blocking = false; this.brace = 0;
+    if (w === 'axe') { this.cape.press = [[0, .34, 0, -.2, .25]]; this.tip = this.axeTip; this.hilt = this.axeHilt; }
+    else { this.cape.press = [[-.5, .63, .56, -.41, .1], [-.5, .63, -.62, .75, .4]]; this.tip = this.swordTip; this.hilt = this.swordHilt; }
   }
   // second hand on the haft, a forearm's length below the first
   grip(p) { if (!this.axed || ONE_HAND.has(this.state) || this.g.cut) return; const l = Math.hypot(p[I.bx], p[I.by], p[I.bz]) || 1, k = .4 / l; p[I.lx] = p[I.rx] - p[I.bx] * k + .03; p[I.ly] = p[I.ry] - p[I.by] * k; p[I.lz] = p[I.rz] - p[I.bz] * k; p[I.sx] = .8; p[I.sy] = .1; p[I.sz] = .5; }
   get free() { return this.state === 'move' || (this.clip && this.t >= this.clip.cancel && this.state !== 'die'); }
   get invulnerable() { return this.inv > 0 || (this.state === 'roll' && this.t > IFR[0] && this.t < IFR[1]) || this.state === 'die' || this.state === 'riposte' || this.state === 'snared' || CAUGHT.has(this.state); }
   act(name, fade = .09) {
-    const c = CLIPS[name]; this.rig.fade(fade); this.rig.afloat = CAUGHT.has(name); this.clip = c; this.state = name; this.t = 0; this.hitDone = false; this.swung = false; this.charge = 0; this.charged = false; this.press = 0; this.tap = false; this.lungeT = 0; this.cutPups = new Set(); this.aimLow = 0; this.healed = false; this.showFlask(false);
+    if (this.swap.on) this.swap.settle(this.weapon); const c = name === 'swap' ? this.swap.start(this.next) : CLIPS[name]; this.rig.fade(fade); this.rig.afloat = CAUGHT.has(name); this.clip = c; this.state = name; this.t = 0; this.hitDone = false; this.swung = false; this.charge = 0; this.charged = false; this.press = 0; this.tap = false; this.lungeT = 0; this.cutPups = new Set(); this.aimLow = 0; this.healed = false; this.showFlask(false);
     if (c.sta) { this.st = Math.max(0, this.st - c.sta); this.stDelay = .55; }
   }
-  endAct() { if (this.airborne) { this.act('jump', .12); this.t = .4; return; } this.rig.fade(.12); this.state = 'move'; this.clip = null; this.showFlask(false); }
+  endAct() { if (this.airborne) { this.act('jump', .12); this.t = .4; return; } if (this.swap.on) this.swap.settle(this.weapon); this.rig.fade(.12); this.state = 'move'; this.clip = null; this.showFlask(false); }
   aimYaw(range = 5.5) {
     const B = this.g.boss, m = this.g.input.world, pup = this.g.pack.near(3); // a hyena in your face takes priority over the locked boss
     if (pup && (range < 20 || !B.alive) && Math.hypot(pup.pos.x - this.pos.x, pup.pos.z - this.pos.z) < B.pos.distanceTo(this.pos) - .7 * B.rig.S) { this.aimLow = 1; return Math.atan2(pup.pos.x - this.pos.x, pup.pos.z - this.pos.z); }
@@ -177,7 +177,7 @@ export class Player {
         this.act(n, n === 'light1' ? .09 : .06); return;
       }
     }
-    if (In.take('swap')) { this.act('swap', .1); this.next = this.weapon === 'axe' ? 'sword' : 'axe'; return; }
+    if (In.take('swap')) { this.next = this.weapon === 'axe' ? 'sword' : 'axe'; this.act('swap', .08); return; }
     if (In.take('heal') && this.flasks > 0) { this.act('drink', .15); return; }
   }
   get running() { return this.g.input.held.sprint && this.vel.length() > 3 && this.g.input.world.lengthSq() > .25; }
@@ -241,7 +241,7 @@ export class Player {
     const moving = (this.state === 'move' || BUSY.has(this.state) || this.state === 'charge') && this.vel.length() > .3; R.feet(h, moving, moving ? this.vel : tv);
     // pose
     if (this.clip) { sample(this.clip, this.t, this.target); this.rigid = 0; } else this.locoPose(h); R.inline = damp(R.inline || 0, this.rigid || 0, this.clip ? 30 : 12, h);
-    this.airLegs(h);
+    this.airLegs(h); this.swap.relax(h);
     R.apply(this.target, h); this.cape.update(h); this.checkHit(h);
   }
   rush(h) {
@@ -363,7 +363,7 @@ export class Player {
       const y = this.state === 'roll' ? this.rollYaw : R.yaw; const k = 1 - Math.exp(-(c.move ? 40 : 12) * h); this.vel.x += (Math.sin(y) * s - this.vel.x) * k; this.vel.z += (Math.cos(y) * s - this.vel.z) * k;
     }
     if (c.hit && !this.swung && t > c.hit[0] - .05) { this.swung = true; this.state === 'dash' ? sfx.lunge() : c.big ? sfx.heavySwing() : sfx.swing(rnd(.9, 1.15)); this.trail.a = []; }
-    if (this.state === 'swap' && old < .22 && t >= .22) { this.equip(this.next); sfx.swap(); this.g.note(this.next === 'axe' ? 'Axe: 60% more damage, no blocking' : 'Sword and shield'); }
+    if (this.swap.on) this.swap.step(old, t); if (this.swap.on && old < WHEN && t >= WHEN) { this.wield(this.next); sfx.swap(); this.g.note(this.next === 'axe' ? 'Axe: 60% more damage, no blocking' : 'Sword and shield'); }
     if (this.state === 'drink') { this.showFlask(t > .12 && t < 1.15); if (!this.healed && t > .5) { this.healed = true; sfx.drink(); } if (this.healed === true && t > .72) { this.healed = 2; this.flasks--; this.bleed = 0; this.hp = Math.min(this.hpMax, this.hp + 48); sfx.heal(); this.mend.flash(); this.g.mended(); } }
     if (this.state === 'die') return;
     if (t >= c.dur || (t > c.cancel && In.world.lengthSq() > .1 && !(c.hit && t < c.cancel + .08))) this.endAct();

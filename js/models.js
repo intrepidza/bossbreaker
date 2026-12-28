@@ -43,6 +43,7 @@ export function makeKnight(scene) {
     add(f.hand, box(.075, .085, .085), dark);
     // heavy thighs, a real calf behind the shin, solid ankles
     f.th.add(limb(.45, .122, .09, mail, 12)); add(f.th, cyl(.094, .124, .31, 14), steel, 0, .2, .012); f.sh.add(limb(.4, .084, .062, steel, 12)); add(f.sh, sph(.08, 12, 9), steel, 0, .135, -.03, 0, 0, 0, [.94, 1.7, .86]); add(f.sh, sph(.094, 12, 9), steel, 0, 0, .012);
+    for (const p of [f.ua, f.fa, f.th, f.sh]) p.children[0].receiveShadow = true; // limb() only casts: without this the sun lights his arms and legs even in the shade
     add(f.ft, box(.11, .062, .23), steel, 0, .038, .05); add(f.ft, sph(.063), steel, 0, .04, .165, 0, 0, 0, [1, .72, 1.2]); add(f.ft, sph(.066), steel, 0, .06, -.045, 0, 0, 0, [.95, .95, 1]);
   }
   // sword: blade along +Y, edge along Z
@@ -75,7 +76,7 @@ export function makeCape(scene, rig, mat, size = 1, o = {}) { // verlet cloth pi
   const m = new T.Mesh(g, mat.clone()); m.material.side = T.DoubleSide; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; scene.add(m);
   if (thick) { const n = W * H, uv = g.attributes.uv.array, ix = [], two = new T.BufferGeometry(), at = (i, j, s) => s * n + j * W + i; for (let j = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++) { const a = at(i, j, 0), b = at(i + 1, j, 0), c = at(i, j + 1, 0), e = at(i + 1, j + 1, 0); ix.push(a, c, b, b, c, e, a + n, b + n, c + n, b + n, e + n, c + n); } const rim = (a, b) => ix.push(a, b, a + n, b, b + n, a + n); for (let i = 0; i < W - 1; i++) { rim(at(i, H - 1, 0), at(i + 1, H - 1, 0)); rim(at(i + 1, 0, 0), at(i, 0, 0)); } for (let j = 0; j < H - 1; j++) { rim(at(0, j, 0), at(0, j + 1, 0)); rim(at(W - 1, j + 1, 0), at(W - 1, j, 0)); }
     two.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 6), 3)); two.setAttribute('normal', new T.BufferAttribute(new Float32Array(n * 6), 3)); two.setAttribute('uv', new T.BufferAttribute(new Float32Array([...uv, ...uv]), 2)); two.setIndex(ix); m.geometry = two; } // heavy cloth: two faces with an edge between them
-  const pin = (i, o) => o.set((i / (W - 1) - .5) * across, .36 - Math.abs(i / (W - 1) - .5) * .06, -.15).applyMatrix4(rig.chest.matrixWorld);
+  const pin = (i, q) => (q.set((i / (W - 1) - .5) * across, .36 - Math.abs(i / (W - 1) - .5) * .06, -.15), o.slip?.(i / (W - 1), q), q.applyMatrix4(rig.chest.matrixWorld)); // slip: where the cloth has come away from the shoulder
   const reset = () => { for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const v = P[j * W + i] || (P[j * W + i] = V()); pin(i, v); v.y -= j * rest * .95; v.x -= Math.sin(rig.yaw) * j * .02; v.z -= Math.cos(rig.yaw) * j * .02; (O[j * W + i] || (O[j * W + i] = V())).copy(v); } };
   const d = V(), c = V(), n = V(), inv = new T.Matrix4(); let time = 0; const UNDER = -.215; // gear slung on the back holds the cloth in behind it
   const link = (a, b, L, pa) => { d.subVectors(P[b], P[a]); const l = d.length() || 1e-5, k = (l - L) / l; if (pa) P[b].addScaledVector(d, -k); else { P[a].addScaledVector(d, k * .5); P[b].addScaledVector(d, -k * .5); } };
@@ -84,6 +85,7 @@ export function makeCape(scene, rig, mat, size = 1, o = {}) { // verlet cloth pi
       if (!P.length) reset(); if (h <= 0) return; time += h; const dr = Math.exp(-4.2 * h);
       for (let k = W; k < P.length; k++) { const v = P[k], o = O[k]; d.subVectors(v, o).multiplyScalar(dr); if (d.lengthSq() > .04) d.setLength(.2); o.copy(v); v.add(d); v.y -= (11 + 6 * (1 - air)) * h * h; const row = k / W | 0, u = row / (H - 1), wave = Math.sin(time * 9.5 - row * 1.05 + (k % W) * .35), G = wind.gust * u; // a billow that runs down the cloth, stronger towards the hem
         v.x += (wind.x * 5.4 - wind.z * wave * 8) * (.35 + u) * h * h; v.z += (wind.z * 5.4 + wind.x * wave * 8) * (.35 + u) * h * h; v.y += (1.2 + Math.sin(time * 12.3 - row * 1.4) * 7) * G * h * h; }
+      o.tend?.(P, O, h, W, H);
       const cols = [[rig.chest, 0, .2, .0, .235], [rig.chest, 0, .02, 0, .2], [rig.hips, 0, -.05, 0, .215], [rig.side[0].th, 0, .25, 0, .155], [rig.side[1].th, 0, .25, 0, .155], [rig.side[0].sh, 0, .15, 0, .125], [rig.side[1].sh, 0, .15, 0, .125], ...(o.over || [])];
       for (let it = 0; it < 4; it++) {
         for (let i = 0; i < W; i++) pin(i, P[i]);

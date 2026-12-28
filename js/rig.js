@@ -211,7 +211,7 @@ export class Rig {
       const L = f.s > 0, o = L ? I.lx : I.rx, q = L ? I.sx : I.bx;
       a0.set(f.s * D.shW, D.shY, D.shZ || 0).applyMatrix4(this.chestM);
       a1.set(p[o] + F.y * .25, p[o + 1] - Math.abs(F.p) * .1, p[o + 2] + F.p * .3);
-      pole.set(f.s * .75, -1, -.45); const l1 = D.ua * (f.long || 1), l2 = D.fa * (f.long || 1); /* long: an arm that has outgrown the other */ let e = ik2(a0, a1, l1, l2, pole, f.ua, f.fa);
+      pole.set(f.s * .75, -1, -.45); if (f.bend?.w) pole.lerp(f.bend.v, f.bend.w); /* bend: somewhere else for this elbow to point */ const l1 = D.ua * (f.long || 1), l2 = D.fa * (f.long || 1); /* long: an arm that has outgrown the other */ let e = ik2(a0, a1, l1, l2, pole, f.ua, f.fa);
       if (this.hinge) { a3.set(0, 1, 0).applyQuaternion(f.fa.quaternion); a3.add(a2.set(p[q], p[q + 1], p[q + 2])).normalize(); hinge(pole, a0, a1, l1, l2, this.chestM, f, h, a3); e = ik2(a0, a1, l1, l2, pole, f.ua, f.fa);
         a2.set(0, 1, 0).applyQuaternion(f.fa.quaternion); const w = a2.angleTo(a3), k = (1 - (f.strike || 0)) * clamp((w - WRIST) / Math.max(w, .01)); if (k > 0) { _q.setFromUnitVectors(a3, a2); a3.applyQuaternion(_q.slerp(_k4.identity(), 1 - k)); } } // while he strikes, his claws point exactly where the move was drawn to point them, so what they hit does not change; otherwise a wrist bends only so far
       f.hand.position.copy(e); if (this.hinge) a2.set(0, 0, 0); else a2.set(p[q], p[q + 1], p[q + 2]); if (!this.hinge) a3.set(0, 1, 0).applyQuaternion(f.fa.quaternion);
