@@ -133,7 +133,7 @@ function hud(dt) {
   $('bleed').style.opacity = P.bleed > 0 && P.hp > 0 ? 1 : 0; W('bld', P.bleed / 4);
   $('lunge').style.opacity = P.lungeT > .14 ? 1 : 0; W('lub', P.lungeT / LUNGE);
   $('brace').style.opacity = P.brace > .15 ? 1 : 0; W('brb', P.brace / BRACE);
-  critT -= dt; $('dmg').className = critT > 0 ? 'crit' : ''; const sh = B.alive ? clamp(B.shock / 5) : 0; $('shock').style.opacity = sh > 0 ? 1 : 0; W('shb', sh); canvas.classList.toggle('stun', P.state === 'stunned');
+  critT -= dt; $('dmg').className = critT > 0 ? 'crit' : ''; const sh = B.alive ? clamp(B.shock / 5) : 0; $('shock').style.opacity = sh > 0 ? 1 : 0; W('shb', sh); const to = B.alive ? clamp((B.tough || 0) / 5) : 0; $('tough').style.opacity = to > 0 ? 1 : 0; W('tob', to); canvas.classList.toggle('stun', P.state === 'stunned');
   $('fl').textContent = P.flasks; $('fk').classList.toggle('empty', !P.flasks); $('dmg').textContent = dmgSum ? Math.round(dmgSum) : ''; noteT -= dt; $('note').style.opacity = clamp(noteT * 2);
   const L = $('lock'), on = g.lock && B.alive && ['play', 'pause', 'replay'].includes(g.mode); L.style.display = on ? 'block' : 'none'; if (on) { tmp.set(0, .15, .1).applyMatrix4(B.rig.chest.matrixWorld).project(cam); L.style.left = (tmp.x * .5 + .5) * 100 + '%'; L.style.top = (.5 - tmp.y * .5) * 100 + '%'; }
   B.eyes.getWorldPosition(flare.position); let e = B.eyeFlash; const rage = B.phase === 3 && B.alive && e < .22; if (rage) e = .22 + Math.sin(g.time * 9) * .03; flare.visible = e > .02; flare.scale.setScalar(.4 + Math.sin(Math.min(1, (1 - e) * 5) * Math.PI / 2) * (B.eyeRed ? 3.2 : 2.3) * e); flare.material.color.setHex(B.eyeRed || rage ? 0xff2010 : 0xffb550); flare.material.opacity = Math.min(1, e * 1.6);
