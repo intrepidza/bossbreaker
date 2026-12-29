@@ -24,8 +24,8 @@ export class Drowned {
     this.m = new T.InstancedMesh(geo, mat, MAX); this.m.castShadow = true; this.m.frustumCulled = false; this.m.count = 0; g.scene.add(this.m); this.marks = new Circles(g.scene, 24, WATER + .042);
   }
   show(on) { this.m.visible = this.marks.on = on; this.marks.mesh.visible = false; }
-  open(x, z, late = 0) { const d = Math.hypot(x, z), k = d > 15.2 ? 15.2 / d : 1, n = 8; this.L.push({ x: x * k, z: z * k, t: -late, a: 0, end: DROWNED.warn + DROWNED.up, bub: 0, arms: Array.from({ length: n }, (_, i) => ({ a: (i + rnd(-.3, .3)) / n * TAU, r: i % 2 ? rnd(.75, 1.05) : rnd(.3, .6), s: rnd(.95, 1.35), ph: rnd(6), d: rnd(0, .1), tw: rnd(-.5, .5), g: rnd(0, .3) })) }); }
-  cancel() { for (const q of this.L) if (!q.held) q.end = Math.min(q.end, Math.max(0, q.t)), q.off = true; const P = this.g.player; if (P.state === 'snared') P.unsnare(); }
+  open(x, z, late = 0) { if (this.L.length > 60) return; const d = Math.hypot(x, z), k = d > 15.2 ? 15.2 / d : 1, n = 8; this.L.push({ x: x * k, z: z * k, t: -late, a: 0, end: DROWNED.warn + DROWNED.up, bub: 0, arms: Array.from({ length: n }, (_, i) => ({ a: (i + rnd(-.3, .3)) / n * TAU, r: i % 2 ? rnd(.75, 1.05) : rnd(.3, .6), s: rnd(.95, 1.35), ph: rnd(6), d: rnd(0, .1), tw: rnd(-.5, .5), g: rnd(0, .3) })) }); }
+  cancel() { for (const q of this.L) if (!q.held) q.end = Math.min(q.end, Math.max(0, q.t)), q.off = true; const P = this.g.player; if (P.state === 'snared' && this.g.mode !== 'replay') P.unsnare(); }
   clear() { this.L = []; this.m.count = 0; this.marks.set([]); }
   update(h) {
     const g = this.g, P = g.player, W = DROWNED.warn; for (const q of this.L) {
@@ -33,6 +33,7 @@ export class Drowned {
       if (!q.off && q.t < W && (q.bub -= h) < 0) { q.bub = lerp(.2, .08, q.t / W); const a = rnd(TAU), r = Math.sqrt(Math.random()) * DROWNED.r; g.boss.crypt?.ripple(q.x + Math.sin(a) * r, q.z + Math.cos(a) * r, .28 + q.t * .3); g.fx.p(q.x + Math.sin(a) * r, WATER + .03, q.z + Math.cos(a) * r, 0, rnd(.5, 1.3), 0, { l: .3, s: .035, s1: .01, c: [.55, .65, .68], a: .7, d: 1 }); }
       if (!q.off && was < W && q.t >= W) { sfx.grasp(); g.fx.spray(q.x, q.z, 22, 4); g.shake(.2); }
       if (!q.off && !q.held && q.t > W + .04 && q.t < q.end && g.mode === 'play' && P.pos.y < .8 && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < DROWNED.r && P.take({ x: q.x, z: q.z, grab: 'hands' }) === 'grab') { q.held = true; q.grip = 0; }
+      if (g.mode === 'replay' && P.state === 'snared' && !q.off && !q.held && q.t > W && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < DROWNED.r + .1 && !this.L.some(o => o.held)) { q.held = true; q.grip = 0; } // in a replay nobody is caught again: they close on him where they did
       if (q.held) { q.grip = damp(q.grip, 1, 14, h); if (P.state !== 'snared') { q.held = false; q.end = q.t; q.off = true; g.fx.spray(q.x, q.z, 14, 3); } else q.end = q.t + .1; }
     }
     this.L = this.L.filter(q => q.t < q.end + .5);

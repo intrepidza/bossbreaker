@@ -53,8 +53,12 @@ export class Joust {
   // he comes in where you can see him: ahead of you, off to one side of the king
   call(P, B) {
     const y0 = Math.atan2(B.pos.x - P.pos.x, B.pos.z - P.pos.z); let best = 0, y = 0; for (let i = 0; i < 24; i++) { const w = y0 + (Math.random() < .5 ? 1 : -1) * rnd(.3, i < 12 ? .52 : i < 20 ? .9 : 3.1), r = Math.min(JOUST.far, this.room(P.pos, Math.sin(w), Math.cos(w)) - 1.6); if (r > best + .5) { best = r; y = w; } if (best > 13) break; } if (best < JOUST.near) return false;
-    this.o.set(P.pos.x + Math.sin(y) * best, 0, P.pos.z + Math.cos(y) * best); this.yaw = y + Math.PI; this.d.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); this.t = 0; this.v = 0; this.ran = 0; this.on = true; this.going = 0; this.done = this.past = false; this.hoof = 0; sfx.neigh(); sfx.souls(false); for (let i = 0; i < 50; i++) { const r = rnd(TAU), s = rnd(.2, 1.5); this.g.fx.p(this.o.x + Math.sin(r) * s, rnd(.05, .6), this.o.z + Math.cos(r) * s, 0, rnd(.8, 3), 0, { l: rnd(.6, 1.2), s: rnd(.08, .18), s1: .4, c: [.55, .9, .84], a: .35, d: 1 }); } return true;
+    this.ride(P.pos.x + Math.sin(y) * best, P.pos.z + Math.cos(y) * best, y + Math.PI); return true;
   }
+  ride(x, z, yaw) {
+    this.o.set(x, 0, z); this.yaw = yaw; this.d.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); this.t = 0; this.v = 0; this.ran = 0; this.on = true; this.going = 0; this.done = this.past = false; this.hoof = 0; sfx.neigh(); sfx.souls(false); for (let i = 0; i < 50; i++) { const r = rnd(TAU), s = rnd(.2, 1.5); this.g.fx.p(this.o.x + Math.sin(r) * s, rnd(.05, .6), this.o.z + Math.cos(r) * s, 0, rnd(.8, 3), 0, { l: rnd(.6, 1.2), s: rnd(.08, .18), s1: .4, c: [.55, .9, .84], a: .35, d: 1 }); }
+  }
+  tell(s) { this.g.note(s); }
   get left() { if (!this.on || this.past || this.going) return 0; const P = this.g.player; return Math.max(0, JOUST.go - this.t) + Math.hypot(P.pos.x - this.o.x, P.pos.z - this.o.z) / JOUST.v + .15; } // seconds until he has gone by
   step(h) {
     if (!this.on) return; const J = JOUST, o0 = this.t, t = this.t += h, g = this.g, P = g.player, at = x => o0 < x && t >= x, O = this.o, x = P.pos.x - O.x, z = P.pos.z - O.z, d = Math.hypot(x, z), to = wrap(Math.atan2(x, z) - this.yaw); if (this.going && t > this.going + .6) { this.still(); return; }
@@ -62,7 +66,7 @@ export class Joust {
     if (t < J.lock) this.yaw += to * Math.min(1, 7 * h); else if (t > J.go && !this.past && d > J.blind && Math.abs(to) < 1.2) this.yaw += clamp(to, -J.turn * h, J.turn * h); this.d.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); const D = this.d;
     if (t > J.go) { this.v = Math.min(J.v, this.v + 62 * h); O.addScaledVector(D, this.v * h); this.ran += this.v * h; g.trauma = Math.max(g.trauma, .22 * clamp(1 - d / 12)); if ((this.hoof -= this.v * h) < 0) { this.hoof = 1.7; const s = rnd(-.25, .25); g.fx.dust(O.x + D.z * s, O.z - D.x * s, 5, 1.6, .5, .3); for (let i = 0; i < 5; i++) g.fx.p(O.x + D.z * s, .06, O.z - D.x * s, -D.x * rnd(1, 5) + rnd(-1, 1), rnd(.6, 2.6), -D.z * rnd(1, 5) + rnd(-1, 1), { l: rnd(.2, .5), s: rnd(.02, .05), s1: .01, c: [.6, 1, .92], a: .9, g: 7, b: 1 }); } }
     const s = x * D.x + z * D.z, side = Math.abs(x * D.z - z * D.x); if (t > J.go && s < -1.2 * S_) this.past = true; if (this.room(O, D.x, D.z) < 3.4) this.end();
-    if (t > J.go && !this.done && !this.going && g.mode === 'play' && s > -1.05 * S_ && s < TIP + this.v * h && side < (s > 1.2 ? .72 : 1.02) && P.pos.y < 2) { const r = P.take({ x: P.pos.x - D.x, z: P.pos.z - D.z, dmg: J.dmg, kind: 'heavy', un: true }); if (r !== 'miss') { this.done = true; g.note('Roll as the lance arrives'); g.shake(1); } }
+    if (t > J.go && !this.done && !this.going && g.mode === 'play' && s > -1.05 * S_ && s < TIP + this.v * h && side < (s > 1.2 ? .72 : 1.02) && P.pos.y < 2) { const r = P.take({ x: P.pos.x - D.x, z: P.pos.z - D.z, dmg: J.dmg, kind: 'heavy', un: true }); if (r !== 'miss') { this.done = true; this.tell('Roll as the lance arrives'); g.shake(1); } }
   }
   draw(dt) {
     this.root.visible = this.lane.visible = this.on; if (!this.on) return; const t = this.t, J = JOUST, u = this.u, G = this.going ? clamp(1 - (t - this.going) / .55) : 1; u.t.value += dt; u.show.value = Math.min(clamp(t / .7), G); u.hot.value = smooth(clamp((t - .75) / .4)); u.run.value = clamp(this.v / J.v); this.root.position.copy(this.o); this.root.rotation.y = this.yaw;

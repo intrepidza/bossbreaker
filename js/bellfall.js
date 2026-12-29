@@ -20,7 +20,8 @@ export class Bellfall {
     const turn = rnd(Math.PI / 3), a = V(Math.sin(turn), 0, Math.cos(turn)).multiplyScalar(FALL.gap), b = V(Math.sin(turn + Math.PI / 3), 0, Math.cos(turn + Math.PI / 3)).multiplyScalar(FALL.gap), ox = P.pos.x + P.vel.x * .2, oz = P.pos.z + P.vel.z * .2, first = Math.random() * 3 | 0; this.cells = [];
     for (let i = -9; i <= 9; i++) for (let j = -9; j <= 9; j++) { const x = ox + a.x * i + b.x * j, z = oz + a.z * i + b.z * j; if (Math.hypot(x, z) > FALL.edge || Math.hypot(x - her.x, z - her.z) < .9) continue; this.cells.push({ x, z, third: (((i - j + first) % 3) + 3) % 3 }); }
   }
-  strike(n) { for (const c of this.cells || []) if (c.third === n && this.list.length < MAX) this.list.push({ x: c.x, z: c.z, t: 0, land: FALL.warn + rnd(.14), a: 0, spin: rnd(6.28), tilt: rnd(-.14, .14) }); }
+  strike(n) { for (const c of this.cells || []) if (c.third === n) this.drop(c.x, c.z, FALL.warn + rnd(.14), rnd(6.28), rnd(-.14, .14)); }
+  drop(x, z, land, spin, tilt) { if (this.list.length < MAX) this.list.push({ x, z, t: 0, land, a: 0, spin, tilt }); }
   cancel() { for (const q of this.list) q.off = true; } // she was broken off: what has not fallen yet never will
   clear() { this.list = []; this.cells = null; for (const q of this.S) q.l = 0; this.draw(); }
   update(h, hit) {

@@ -69,14 +69,19 @@ export class March {
   still() { this.on = false; this.t = 0; for (const L of this.lanes) L.still(); }
   // always one lane on the knight, but not always the middle one. Never twice running from the same side
   call(P) {
-    let y; do y = rnd(TAU); while (Math.abs(Math.atan2(Math.sin(y - this.yaw), Math.cos(y - this.yaw))) < .7); this.yaw = y; const d = this.d = V(Math.sin(y), 0, Math.cos(y)), his = Math.random() * 3 | 0, c = V(P.pos.x + P.vel.x * .3, 0, P.pos.z + P.vel.z * .3); this.lanes.forEach((L, i) => L.lay(V(c.x + d.z * (i - his) * MARCH.apart, 0, c.z - d.x * (i - his) * MARCH.apart), d, y, this.box)); this.t = 0; this.on = true; this.hitT = 0; this.len = Math.max(...this.lanes.map(L => L.on ? L.len : 0)); sfx.souls(false); sfx.glint(true);
+    let y; do y = rnd(TAU); while (Math.abs(Math.atan2(Math.sin(y - this.yaw), Math.cos(y - this.yaw))) < .7); this.send(P.pos.x + P.vel.x * .3, P.pos.z + P.vel.z * .3, y, Math.random() * 3 | 0);
   }
+  // x, z: a point one lane runs through; his: which of the three that is
+  send(x, z, y, his) {
+    this.yaw = y; const d = this.d = V(Math.sin(y), 0, Math.cos(y)), c = V(x, 0, z); this.lanes.forEach((L, i) => L.lay(V(c.x + d.z * (i - his) * MARCH.apart, 0, c.z - d.x * (i - his) * MARCH.apart), d, y, this.box)); this.t = 0; this.on = true; this.hitT = 0; this.len = Math.max(...this.lanes.map(L => L.on ? L.len : 0)); sfx.souls(false); sfx.glint(true);
+  }
+  tell(s) { this.g.note(s); }
   // how far a point is to one side of the middle of the nearest lane
   aside(p) { let best = 99; for (const L of this.lanes) if (L.on) { const s = (p.x - L.o.x) * this.d.z - (p.z - L.o.z) * this.d.x; if (Math.abs(s) < Math.abs(best)) best = s; } return best; }
   step(h) {
     if (!this.on) return; const o = this.t, t = this.t += h, g = this.g, P = g.player, at = x => o < x && t >= x, D = this.d; this.hitT -= h; if (at(MARCH.warn - .35)) sfx.souls(false); if (at(MARCH.warn)) { sfx.march(); g.shake(.5); } if (t > MARCH.warn) g.trauma = Math.max(g.trauma, .18);
     for (const { on, o: O } of this.lanes) { if (!on) continue; if (t < MARCH.warn) { for (let n = h * 60 * t / MARCH.warn; n > Math.random(); n--) { const s = rnd(-1, 1); g.fx.p(O.x + D.z * s, rnd(.2, 2.2), O.z - D.x * s, D.x * rnd(1, 4), rnd(-.2, .5), D.z * rnd(1, 4), { l: rnd(.4, .9), s: rnd(.1, .2), s1: .5, c: [.55, .9, .76], a: .3, d: 1.5 }); } continue; } // the wall breathes where they will come through
-      const s = (P.pos.x - O.x) * D.x + (P.pos.z - O.z) * D.z, side = (P.pos.x - O.x) * D.z - (P.pos.z - O.z) * D.x, head = (t - MARCH.warn) * MARCH.v, tail = (t - MARCH.warn - MARCH.pour) * MARCH.v; if (this.hitT <= 0 && g.mode === 'play' && s < head + .5 && s > tail && Math.abs(side) < MARCH.half + .1 && P.pos.y < 2.2) { const w = side < 0 ? -1 : 1; if (P.take({ x: P.pos.x - D.z * w - D.x * .5, z: P.pos.z + D.x * w - D.z * .5, dmg: MARCH.dmg, kind: 'heavy', un: true }) !== 'miss') { this.hitT = 2.5; g.note('Stand between their paths'); } } }
+      const s = (P.pos.x - O.x) * D.x + (P.pos.z - O.z) * D.z, side = (P.pos.x - O.x) * D.z - (P.pos.z - O.z) * D.x, head = (t - MARCH.warn) * MARCH.v, tail = (t - MARCH.warn - MARCH.pour) * MARCH.v; if (this.hitT <= 0 && g.mode === 'play' && s < head + .5 && s > tail && Math.abs(side) < MARCH.half + .1 && P.pos.y < 2.2) { const w = side < 0 ? -1 : 1; if (P.take({ x: P.pos.x - D.z * w - D.x * .5, z: P.pos.z + D.x * w - D.z * .5, dmg: MARCH.dmg, kind: 'heavy', un: true }) !== 'miss') { this.hitT = 2.5; this.tell('Stand between their paths'); } } }
     if (t > MARCH.warn + MARCH.pour + this.len / MARCH.v + .2) this.still();
   }
   draw() { this.time.value = this.t; for (const L of this.lanes) { L.m.visible = L.on && this.t > MARCH.warn - .1; L.lane.visible = L.on; } }

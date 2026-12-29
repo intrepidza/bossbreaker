@@ -14,5 +14,5 @@ export function phrase(line, t) {
 export class Subtitles {
   constructor(g, { on, keep }) { this.g = g; this.on = on; this.keep = keep; for (const b of document.querySelectorAll('.subs')) b.onclick = () => { this.on = !this.on; this.keep(this.on); this.label(); this.update(); b.blur(); }; this.label(); }
   label() { for (const b of document.querySelectorAll('.subs')) b.textContent = `Subtitles: ${this.on ? 'on' : 'off'}`; }
-  update() { const L = this.g.boss.line, t = this.on && L?.name && ['intro', 'play', 'pause', 'dead'].includes(this.g.mode) ? phrase(L, L.now()) : '', e = $('sub'); if (e.textContent !== t) e.textContent = t; if (e.hidden !== !t) e.hidden = !t; }
+  update() { const L = this.g.boss.line, t = this.on && L?.name && ['intro', 'play', 'pause', 'dead', 'replay'].includes(this.g.mode) ? phrase(L, L.now()) : '', e = $('sub'); if (e.textContent !== t) e.textContent = t; if (e.hidden !== !t) e.hidden = !t; }
 }
