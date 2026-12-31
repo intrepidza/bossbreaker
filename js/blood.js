@@ -27,9 +27,9 @@ export class Stains {
       const g = m.geometry; if (!g.attributes.blood) g.setAttribute('blood', new T.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
       if (!g.boundingSphere) g.computeBoundingSphere(); this.m.push({ m, isCape });
       const mat = m.material; if (seen.has(mat)) return; seen.add(mat);
-      const prev = Object.hasOwn(mat, 'onBeforeCompile') ? mat.onBeforeCompile : null; mat.customProgramCacheKey = () => 'blood' + (prev ? 'fur' : '') + (isCape ? 'cape' : '') + (armour && mat.metalness > .3 ? 'wear' : '');
+      const prev = Object.hasOwn(mat, 'onBeforeCompile') ? mat.onBeforeCompile : null; mat.customProgramCacheKey = () => 'blood' + (prev ? mat.userData.skin || 'fur' : '') + (isCape ? 'cape' : '') + (armour && mat.metalness > .3 && !mat.userData.soft ? 'wear' : '');
       mat.onBeforeCompile = (s, r) => {
-        prev?.(s, r); const wr = armour && mat.metalness > .3 && !isCape; if (wr) s.vertexShader = 'attribute float wear; varying float vW;\n' + s.vertexShader.replace('#include <project_vertex>', 'vW=wear;\n#include <project_vertex>'); s.vertexShader = 'attribute float blood; varying float vBl; varying vec3 vBp;\n' + s.vertexShader.replace('#include <project_vertex>', `vBl=blood; vBp=${isCape ? 'vec3(uv.x*.45,uv.y,0.)' : 'position'};\n#include <project_vertex>`);
+        prev?.(s, r); const wr = armour && mat.metalness > .3 && !isCape && !mat.userData.soft; if (wr) s.vertexShader = 'attribute float wear; varying float vW;\n' + s.vertexShader.replace('#include <project_vertex>', 'vW=wear;\n#include <project_vertex>'); s.vertexShader = 'attribute float blood; varying float vBl; varying vec3 vBp;\n' + s.vertexShader.replace('#include <project_vertex>', `vBl=blood; vBp=${isCape ? 'vec3(uv.x*.45,uv.y,0.)' : 'position'};\n#include <project_vertex>`);
         s.fragmentShader = (wr ? 'varying float vW;\n' : '') + GLSL + s.fragmentShader
           .replace('#include <color_fragment>', '#include <color_fragment>\n' + (wr ? WEAR.color : '') + 'float bs=bn(vBp*vec3(21.,13.,21.))*.65+bn(vBp*vec3(58.,37.,58.))*.35; bs=vBl<.01?0.:smoothstep(bs-.1,bs+.1,vBl*1.15); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.095,.003,.004),bs*.93);')
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (wr ? WEAR.rough : '') + '\nroughnessFactor=mix(roughnessFactor,.42,bs);')
@@ -39,7 +39,7 @@ export class Stains {
     };
     for (const r of roots) r.traverse(m => addMesh(m, false)); for (const c of [cape || []].flat()) addMesh(c, true);
     this.plates = []; const geos = new Set(); // each battered geometry keeps its pristine shape for the next fight
-    for (const r of armour || []) r.traverse(m => { if (!m.isMesh || !(m.material.metalness > .3) || m.userData.noWear || geos.has(m.geometry)) return; const g = m.geometry; geos.add(g); g.setAttribute('wear', new T.BufferAttribute(new Float32Array(g.attributes.position.count), 1)); this.plates.push({ m, orig: g.attributes.position.array.slice() }); });
+    for (const r of armour || []) r.traverse(m => { if (!m.isMesh || !(m.material.metalness > .3 && !m.material.userData.soft || m.userData.bends) || m.userData.noWear || geos.has(m.geometry)) return; const g = m.geometry; geos.add(g); g.setAttribute('wear', new T.BufferAttribute(new Float32Array(g.attributes.position.count), 1)); this.plates.push({ m, orig: g.attributes.position.array.slice() }); });
   }
   // soak everything within R of a world point; runs further downwards, like it is dripping
   splash(at, R, amt) {

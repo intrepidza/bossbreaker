@@ -14,6 +14,7 @@ import { plates, cloth as flapOf, follow } from './hips.js';
 import { fist, clench } from './gauntlet.js';
 import { helm } from './helm.js';
 import { spaulder, settle, BEHIND } from './spaulder.js';
+import { KNIGHT, dress, spread } from './regalia.js';
 import { PILLAR, stoneMats, dressStone } from './pillar.js';
 
 const std = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: .8, ...o });
@@ -69,7 +70,8 @@ export function makeKnight(scene) {
   const tip = new T.Object3D(), hilt = new T.Object3D(); tip.position.y = 1.05; hilt.position.y = .12; sword.add(tip, hilt);
   const { feathers } = detailKnight(rig, { steel, dark, cloth, leather, mail, sword, shield, plume });
   const axe = makeAxe({ dark, leather }), axeTip = new T.Object3D(), axeHilt = new T.Object3D(); axeTip.position.y = 1.12; axeHilt.position.y = .45; axe.add(axeTip, axeHilt); rig.chest.add(axe); axe.traverse(m => { m.userData.noWear = true; });
-  const cape = makeCape(scene, rig, cloth, 1, { over: [[rig.hips, 0, -.2, 0, .27], [rig.hips, 0, -.06, 0, .245], [rig.hips, 0, .1, 0, .22], [rig.hips, .15, -.08, -.02, .21], [rig.hips, -.15, -.08, -.02, .21], [rig.hips, .15, .05, -.03, .165], [rig.hips, -.15, .05, -.03, .165]] }); cape.pads = rig.side.flatMap(f => BEHIND.map(([y, r]) => [f, y, r])); const hang = cape.draw; cape.draw = () => { hang(); follow(rig, tassets); settle(rig); clench(rig, axe); }; // the hip plates go with his legs, his shoulders with his arms, his hands with what they hold
+  const cape = makeCape(scene, rig, cloth, 1, { tend: KNIGHT === 'original' ? null : spread(rig), over: [[rig.hips, 0, -.2, 0, .27], [rig.hips, 0, -.06, 0, .245], [rig.hips, 0, .1, 0, .22], [rig.hips, .15, -.08, -.02, .21], [rig.hips, -.15, -.08, -.02, .21], [rig.hips, .15, .05, -.03, .165], [rig.hips, -.15, .05, -.03, .165]] }); cape.pads = rig.side.flatMap(f => BEHIND.map(([y, r]) => [f, y, r])); const hang = cape.draw; cape.draw = () => { hang(); follow(rig, tassets); settle(rig); clench(rig, axe); }; // the hip plates go with his legs, his shoulders with his arms, his hands with what they hold
+  if (KNIGHT !== 'original') { const caps = dress({ rig, axe, sword, shield, cape, bladeMat, halo, plume, feathers }), drawn = cape.draw; cape.draw = () => { drawn(); caps(); }; } // his looks since the Blender pictures (regalia.js)
   return { rig, axe, axeTip, axeHilt, sword, shield, flask, tip, hilt, cape, bladeMat, halo, stains: new Stains([rig.root], cape.mesh, { armour: (sword.traverse(m => { m.userData.noWear = true; }), [rig.root]) }),
     // pieces that come off under repeated hard hits, in order
     loose: [{ at: 2, m: rig.side[1].pauldron }, { at: 3, m: [plume, ...feathers] }, { at: 4, m: [tassets[0]] }, { at: 5, m: rig.side[0].pauldron }, { at: 6, m: [tassets[1]] }] };
