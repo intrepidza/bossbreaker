@@ -109,14 +109,15 @@ export function makeCape(scene, rig, mat, size = 1, o = {}) { // verlet cloth pi
 }
 
 // ---------- fur ----------
-// Clumps of thin pyramids; tips are displaced in the vertex shader by a per-part inertia spring.
+// Clumps of thin pyramids; tips are displaced in the vertex shader by a per-part inertia spring. uHug: the wind lays listed tufts along the skin instead of pushing them into it.
 const furParts = [];
 export function fur(part, o) {
   const pos = [], nor = [], col = [], tip = [], n = V(), p = V(), dir = V(), u = V(), w = V(), comb = V(...(o.comb || [0, -1, -.2])), C = new T.Color(), C2 = new T.Color(), base = new T.Color(o.color), dk = new T.Color(o.dark ?? 0x2a1c12);
   for (let i = 0, tries = 0; i < o.n && tries < o.n * 12; tries++) {
-    if (o.r) { const a = rnd(Math.PI * 2), k = Math.random(); n.set(Math.cos(a), 0, Math.sin(a)); const r = lerp(o.r[0], o.r[1], k); p.set(n.x * r, k * o.L, n.z * r); }
+    const root = o.list?.[i]; /* list: tufts placed by hand, [where, skin's direction, combed towards, length, width, colour] */ if (root) { p.set(...root.slice(0, 3)); n.set(...root.slice(3, 6)); comb.set(...root.slice(6, 9)); base.setRGB(...root.slice(11, 14)); }
+    else if (o.r) { const a = rnd(Math.PI * 2), k = Math.random(); n.set(Math.cos(a), 0, Math.sin(a)); const r = lerp(o.r[0], o.r[1], k); p.set(n.x * r, k * o.L, n.z * r); }
     else { n.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)); if (n.lengthSq() > 1 || n.lengthSq() < .01) continue; n.normalize(); if (o.keep && !o.keep(n)) continue; p.set(n.x * o.e[0], n.y * o.e[1], n.z * o.e[2]); n.set(n.x / o.e[0], n.y / o.e[1], n.z / o.e[2]).normalize(); if (o.at) p.add(u.set(...o.at)); }
-    i++; const len = o.len * rnd(.65, 1.3), wd = (o.w || .05) * rnd(.7, 1.3);
+    i++; const len = root ? root[9] : o.len * rnd(.65, 1.3), wd = root ? root[10] : (o.w || .05) * rnd(.7, 1.3);
     dir.copy(n).multiplyScalar(o.lift ?? .55).add(comb).add(u.set(rnd(-.3, .3), rnd(-.3, .3), rnd(-.3, .3))).normalize();
     u.crossVectors(dir, n).normalize(); w.crossVectors(u, dir);
     const spot = o.spots && Math.sin(p.x * 13 + o.spots) * Math.sin(p.y * 11 + 1.3) * Math.sin(p.z * 12 + .7) > .22; C.copy(spot ? dk : base).multiplyScalar(rnd(.7, 1.12)); C2.copy(C).lerp(new T.Color(0xd9b988), spot ? .08 : .3);
@@ -126,7 +127,7 @@ export function fur(part, o) {
   }
   const g = new T.BufferGeometry(), A = (k, a, s) => g.setAttribute(k, new T.Float32BufferAttribute(a, s)); A('position', pos, 3); A('normal', nor, 3); A('color', col, 3); A('tip', tip, 1);
   const sway = { value: V() }, rip = { value: V() }, mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: T.DoubleSide });
-  mat.onBeforeCompile = s => { s.uniforms.uSway = sway; s.uniforms.uRip = rip; s.uniforms.wt = wind.uni.t; s.vertexShader = 'attribute float tip; uniform vec3 uSway,uRip; uniform float wt;\n' + s.vertexShader.replace('#include <begin_vertex>', 'float rp=dot(position,vec3(7.,9.,8.)); vec3 transformed = position + (uSway + uRip*(sin(wt*8.-rp)+.5*sin(wt*13.7-rp*2.1))) * tip * (1.+tip*.8);'); };
+  mat.onBeforeCompile = s => { s.uniforms.uSway = sway; s.uniforms.uHug = { value: o.list ? 1 : 0 }; s.uniforms.uRip = rip; s.uniforms.wt = wind.uni.t; s.vertexShader = 'attribute float tip; uniform vec3 uSway,uRip; uniform float wt,uHug;\n' + s.vertexShader.replace('#include <begin_vertex>', 'float rp=dot(position,vec3(7.,9.,8.)); vec3 sw=uSway + uRip*(sin(wt*8.-rp)+.5*sin(wt*13.7-rp*2.1)); vec3 hn=normalize(normal); sw-=hn*min(0.,dot(sw,hn))*uHug; vec3 transformed = position + sw * tip * (1.+tip*.8);'); };
   const m = new T.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; part.add(m);
   furParts.push({ m, sway, rip, lag: null, vel: V(), k: o.k || 120 });
   return mat;

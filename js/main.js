@@ -4,6 +4,7 @@ import { makeArena, updateFur, RAD, PILLARS } from './models.js';
 import { FX } from './fx.js';
 import { Player, BRACE, LUNGE } from './player.js';
 import { Boss, BC, MOVES } from './boss.js';
+import { wearHead } from './head.js';
 import { Veyra } from './veyra.js';
 import { Crypt } from './crypt.js';
 import { Orrun } from './orrun.js';
@@ -275,4 +276,5 @@ function frame(now) {
 // compile effect shaders now, so the first slam or lightning strike does not hitch
 { const o = V(0, -50, 0), f = () => o; g.fx.decal(f, 1, .01); g.fx.ring(0, 0, { r0: .1, R: .2, v: 1 }); g.fx.craters.add(0, 0, 1); g.fx.bolt(f, () => V(0, -51, 0), { t: .01 }); g.fx.drawBolt(g.fx.bolts[0], cam); renderer.compile(scene, cam); g.fx.clear(); g.mode = 'play'; camera(.016); renderer.render(scene, cam); g.fx.wash(); g.mode = 'title'; } // one hidden frame of the ring, so the first fight starts without a hitch
 requestAnimationFrame(frame); $('load').remove();
+wearHead(g, renderer); // last: see head.js
 window.game = { title, replay, tape, g, P, get B() { return B; }, BC, face, start, advance, draw, view, opt, cam, renderer, scene, step };
