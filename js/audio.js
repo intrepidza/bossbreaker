@@ -1,4 +1,4 @@
-// Effects are synthesised, apart from the recordings listed in BANK. Music: title.mp3, fight.mp3 (Skarn), veyra_fight.mp3 and orrun_fight.mp3 in audio/.
+// Effects are recordings, listed in BANK. The ones made in code stand in when a file is missing; glint, chime, wind and part of shatter are always made in code: Tim chose those over recordings, 2026-12-31. Music: title.mp3, fight.mp3 (Skarn), veyra_fight.mp3 and orrun_fight.mp3 in audio/.
 import { kingVoice } from './kingvoice.js';
 let gale, pour, tapped, last, ac, out, noiseBuf, vol = .7;
 export const audio = {
@@ -9,7 +9,7 @@ export const audio = {
     out = ac.createGain(); out.gain.value = vol; out.connect(comp); const lim = ac.createDynamicsCompressor(), trim = ac.createGain(); lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .09; trim.gain.value = .88; comp.connect(lim); lim.connect(trim); last = ac.createDynamicsCompressor(); last.threshold.value = -2; last.knee.value = 0; last.ratio.value = 20; last.attack.value = .001; last.release.value = .12; last.connect(ac.destination); trim.connect(last); /* and one more where the music joins in: together they must not overload either */ // a wall for the loudest moments, so many sounds at once never crackle; trim undoes the lift it adds
     noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    wind(); downpour(); audio.ready = loadBank(); audio.ready.then(learn);
+    wind(); audio.ready = loadBank(); audio.ready.then(() => { rainfall() || downpour(); }); audio.ready.then(learn);
   },
   volume(v) { vol = v; if (out) out.gain.value = v; if (master) master.gain.value = v; },
   wind(k) { if (gale) { gale.g.gain.setTargetAtTime(.018 + k * .042, ac.currentTime, .25); gale.f.frequency.setTargetAtTime(300 + k * 330, ac.currentTime, .3); } },
@@ -108,6 +108,8 @@ const BANK = {
   whirlwind: { n: 1, at: .1, max: .6, db: -17, loop: true },
   roll: { n: 4, at: .25, max: .5, db: -20 },
   hurt: { n: 4, at: .3, max: .5, db: -17 },
+  rainLoop: { n: 4, only: [1, 3], at: .1, max: 6, db: -20, loop: true, ext: 'mp3' }, // two takes of each run together at different speeds, so the join is never heard as a pattern
+  gulp: { n: 4, only: [1, 3, 4], at: .15, max: .9, db: -19, ext: 'mp3' },
   healing: { n: 1, at: .1, max: 2, db: -19 },
   parry: { n: 4, at: .3, max: 1, db: -15 },
   slam: { n: 4, at: .4, max: 2.4, db: -13, solo: true },
@@ -119,6 +121,8 @@ const BANK = {
   laugh: { n: 4, at: .2, max: 2, db: -17, voice: 3 },
   howl: { n: 4, at: .12, max: 2.2, db: -14, voice: 3, layer: true },
   pupGrowl: { n: 4, at: .25, max: .6, db: -23 },
+  victory: { n: 1, at: .1, max: 3.4, db: -18, ext: 'mp3' },
+  yip: { n: 4, at: .2, max: .45, db: -21, ext: 'mp3' }, farThunder: { n: 4, at: .12, max: 2.5, db: -16, ext: 'mp3' }, bubbles: { n: 4, only: [1, 3, 4], at: .1, max: 1.2, db: -19, ext: 'mp3' }, // gulp 2 is too faint to lift, bubbles 2 is mostly spray
   pupYelp: { n: 4, at: .25, max: .5, db: -21 },
   enrage: { n: 4, at: .2, max: 2.4, db: -8.5, voice: 3 },
   clack: { n: 4, at: .5, max: .4, db: -17, top: .6 },
@@ -156,15 +160,17 @@ function measure(buf, B) { // where the sound starts and ends, and the gain that
   const w = sr * .05 | 0; let top = 0; for (let i = a; i < z; i += w >> 1) { let q = 0; for (let j = i; j < Math.min(n, i + w); j++) q += x[j] * x[j]; top = Math.max(top, q / w); }
   return { buf, from: a / sr, len: Math.min(B.max, (z - a) / sr), gain: Math.min(8, (B.top || 1.2) / pk, 10 ** (B.db / 20) / Math.sqrt(top)) };
 }
-function rec(name, k = 1, rate = 1, dur = 9, rank = BANK[name].voice) { // plays one of the takes, never the same twice running; false if there are none
+let lag = 0; // seconds until the next recording starts
+function rec(name, k = 1, rate = 1, dur = 9, rank = BANK[name].voice, skip = 0) { // skip: seconds left out at the front. Plays one of the takes, never the same twice running; false if there are none
   const B = BANK[name]; if (!ac || !B.takes?.length) return false; if (rank !== undefined && throat && throat.rank > rank) return true; let q; do q = B.takes[Math.random() * B.takes.length | 0]; while (q === B.last && B.takes.length > 1); B.last = q; if (!B.plain) rate *= r(.96, 1.04);
-  const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime, T = Math.min(dur, q.len / rate, B.swell ? B.swell + .15 : 9), fade = B.swell ? .15 : Math.min(.35, T * .3), v = q.gain * k; s.buffer = q.buf; s.playbackRate.value = rate; s.connect(g); g.connect(out);
-  g.gain.setValueAtTime(.0001, t); if (B.swell) { g.gain.linearRampToValueAtTime(v * .45, t + .03); g.gain.linearRampToValueAtTime(v, t + B.swell * .85); } else g.gain.linearRampToValueAtTime(v, t + .003); g.gain.setValueAtTime(v, t + T - fade); g.gain.linearRampToValueAtTime(0, t + T); s.start(t, q.from); s.stop(t + T + .02);
+  const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime + lag, T = Math.min(dur, q.len / rate, B.swell ? B.swell + .15 : 9), fade = B.swell ? .15 : Math.min(.35, T * .3), v = q.gain * k; s.buffer = q.buf; s.playbackRate.value = rate; s.connect(g); g.connect(out);
+  g.gain.setValueAtTime(.0001, t); if (B.swell) { g.gain.linearRampToValueAtTime(v * .45, t + .03); g.gain.linearRampToValueAtTime(v, t + B.swell * .85); } else g.gain.linearRampToValueAtTime(v, t + .003); g.gain.setValueAtTime(v, t + T - fade); g.gain.linearRampToValueAtTime(0, t + T); s.start(t, q.from + skip); s.stop(t + T + .02);
   const hush = o => { if (!o) return; o.g.gain.cancelScheduledValues(t); o.g.gain.setTargetAtTime(0, t, .05); o.s.stop(t + .3); }, me = { s, g, rank, name };
   if (B.solo) { hush(B.now); B.now = me; } if (rank !== undefined) { if (!(B.layer && throat?.name === name)) hush(throat); throat = me; }
   s.onended = () => { if (B.now === me) B.now = null; if (throat === me) throat = null; };
   return true;
 }
+const spark = (k, rate, dur, skip) => { const T = BANK.thunder.now; BANK.thunder.now = null; const ok = rec('thunder', k, rate, dur, undefined, skip); BANK.thunder.now = T; return ok; }; // a short, high piece of recorded lightning. It must not cut off real thunder
 function env(peak, a, d, t0 = 0) {
   const g = ac.createGain(), t = ac.currentTime + t0; g.gain.setValueAtTime(.0001, t);
   g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d); g.connect(out); return g;
@@ -197,6 +203,13 @@ function threeNotes() {
     g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(held ? .66 : .56, t + .03); g.gain.exponentialRampToValueAtTime(held ? .4 : .34, t + len * (held ? .6 : .8)); g.gain.exponentialRampToValueAtTime(.001, t + len); f.connect(g); g.connect(out);
     for (const [type, m, det, v] of [['sawtooth', 1, -6, .42], ['sawtooth', 1, 7, .42], ['triangle', 2, 0, .2], ['sine', 1, 0, .8]]) { const o = ac.createOscillator(), a = ac.createGain(); o.type = type; o.frequency.value = hz * m; o.detune.value = det; a.gain.value = v; o.connect(a); a.connect(type === 'sine' ? g : f); o.start(t); o.stop(t + len + .05); }
   });
+}
+// the recorded rain, always running and turned up and down by audio.rain. False if there is no recording: then the one below, made in code, stands in
+const RAIN = .72;
+function rainfall() {
+  const L = BANK.rainLoop.takes; if (!L?.length) return false; const g = ac.createGain(); g.gain.value = 0; g.connect(out);
+  L.forEach((q, i) => { const s = ac.createBufferSource(), a = ac.createGain(); s.buffer = q.buf; s.loop = true; s.playbackRate.value = [1, .87][i] || 1; a.gain.value = q.gain * RAIN * .7; s.connect(a); a.connect(g); s.start(0, i * 2.3); });
+  pour = { g, k: 0 }; return true;
 }
 function downpour() { // a broad hiss, a lower drumming on the stone, and a slow swell so it never sits still
   const g = ac.createGain(), sw = ac.createOscillator(), sg = ac.createGain(), m = ac.createGain(); g.gain.value = 0; g.connect(m); m.gain.value = .85; sw.frequency.value = .17; sg.gain.value = .15; sw.connect(sg); sg.connect(m.gain); m.connect(out); sw.start();
@@ -232,11 +245,19 @@ export const sfx = {
   heavySwing: () => { if (rec('heavySwing')) return; noise('bandpass', 260, 1300, 1.2, .5, .09, .2); },
   claw: () => { if (rec('claw')) return; noise('bandpass', 380, 1500, 1.1, .5, .05, .15); },
   flesh: big => rec('flesh', big ? 1.15 : .8, big ? .92 : 1.06) || sfx.thump(big),
-  thump: big => { noise('lowpass', 2600, 200, .8, .75, .002, big ? .2 : .12); tone('sine', big ? 150 : 190, 45, .8, .002, big ? .24 : .14); noise('bandpass', 900, 400, 3, .35, .01, .1, .02); },
-  thud: k => { tone('sine', 120, 34, .95 * k, .003, .3); noise('lowpass', 1300, 90, .8, .85 * k, .002, .24); metal(.13 * k, .3, r(170, 260)); },
-  glance: () => { rec('block', .85, r(1.15, 1.3)) || sfx.clack(); metal(.07, .3, r(900, 1300)); }, // a blow that does nothing still has to be heard
-  clink: () => metal(.05, .16, r(700, 1100)),
-  dent: () => { metal(.13, .28, r(150, 200)); noise('lowpass', 1200, 120, .8, .5, .002, .12); },
+  thump: big => { if (rec('bigStep', big ? 1.1 : .8, .74)) { rec('bash', big ? .26 : .16, .72); return; }  noise('lowpass', 2600, 200, .8, .75, .002, big ? .2 : .12); tone('sine', big ? 150 : 190, 45, .8, .002, big ? .24 : .14); noise('bandpass', 900, 400, 3, .35, .01, .1, .02); },
+  thud: k => { if (rec('bigStep', 1.5 * k, .66)) { rec('flesh', .5 * k, .7); return; }  tone('sine', 120, 34, .95 * k, .003, .3); noise('lowpass', 1300, 90, .8, .85 * k, .002, .24); metal(.13 * k, .3, r(170, 260)); },
+  glance: () => { rec('block', .85, r(1.15, 1.3)) || sfx.clack(); rec('plateHit', .3, r(1.3, 1.6)) || metal(.07, .3, r(900, 1300)); }, // a blow that does nothing still has to be heard
+  clink: () => { rec('plateHit', .14, r(1.35, 1.7)) || metal(.05, .16, r(700, 1100)); },
+  // The knight being hurt is recordings only: Tim could hear the sounds made in code under them. Each keeps its old one for when no recording has loaded.
+  // land: he hits the ground, or something hits all of him; scrap: a piece of his armour bouncing away. thud, clink and stick are still made in code, for the bosses and the scenes
+  land: k => { if (!rec('plateHit', .8 * k, .74)) { sfx.thud(k); return; } rec('flesh', .95 * k, .74); rec('bigStep', 1.1 * k, .8); },
+  // pound: a boss's weapon or hands coming down hard, often on him; feed: Skarn drinking from the wound he has bitten; lodge: his own weapon, knocked away, sticking in the floor
+  pound: k => { if (!rec('bigStep', 1.5 * k, .68)) { sfx.thud(k); return; } rec('bash', .4 * k, .62); },
+  feed: () => { if (!rec('splat', 1.3, .7)) { sfx.drink(); return; } rec('flesh', .6, .68); },
+  lodge: () => { rec('stab', .4, 1.15, 1) || sfx.stick(); },
+  scrap: () => { rec('plateHit', .16, r(1.5, 1.9)) || sfx.clink(); },
+  dent: () => { if (rec('plateHit', .55, .8)) { rec('block', .35, .74); return; } metal(.13, .28, r(150, 200)); noise('lowpass', 1200, 120, .8, .5, .002, .12); },
   splat: big => { if (rec('splat', big ? 1.2 : .85, big ? .92 : 1.05)) return; noise('bandpass', 1400, 320, 2.2, .4, .012, big ? .3 : .18, .03); noise('lowpass', 900, 200, 3, .35, .02, .22, .1); },
   burst: () => { if (rec('burst')) return; noise('lowpass', 2400, 110, 1.2, 1, .002, .42); noise('bandpass', 1100, 260, 2.4, .7, .01, .4, .03); noise('bandpass', 1700, 500, 3, .35, .03, .5, .16); tone('sine', 150, 32, .9, .002, .34); },
   // Mother Veyra's bell: cracked bronze, so the partials sit slightly wrong against each other and beat
@@ -256,15 +277,15 @@ export const sfx = {
   shatter: (p = 1, k = 1) => { k *= BELLS * .7; /* the loudest were being squashed, so halving them takes more */ const hz = near(345 * p, BURST); if (rec('bellCrash', .62 * k, p < .85 ? p * .92 : .95)) { // three layers: the crash, a real bell ringing as it breaks, and a cracked clang on the instant it lands, over a hard knock of stone
       ring(hz, 1.15 * k, 1.05, struck++ % 2 ? 1 : 4); for (const [st, d] of [[0, .8], [5, .55], [10, .42], [15, .3], [19, .2]]) { const m = 2 ** (st / 12); tone('triangle', hz * m, hz * m, .2 * k / Math.sqrt(m), .002, d); } noise('lowpass', 1900, 90, .8, .45 * k, .001, .16); tone('sine', 105, 36, .6 * k, .002, .26); return; } noise('lowpass', 3200, 120, .8, .75 * k, .002, .3); for (const [m, d] of [[1, .7], [1.34, .5], [1.91, .4], [2.63, .3], [3.7, .22]]) tone('triangle', 330 * p * m, 322 * p * m, .13 * k / Math.sqrt(m), .002, d); noise('highpass', 5200, 2600, .8, .3 * k, .002, .22, .03); for (let i = 0; i < 4; i++) tone('sine', r(1500, 3800), r(1400, 3500), .035 * k, .002, .12, r(.08, .5)); tone('sine', 90, 34, .55 * k, .003, .3); },
   thunder: () => { if (rec('thunder')) return; noise('highpass', 6500, 1800, .7, .8, .001, .12); noise('bandpass', 2400, 300, .8, .9, .002, .35); noise('lowpass', 700, 50, .7, 1, .01, 1.7, .05); tone('sine', 72, 26, .9, .004, 1.2); tone('sawtooth', 118, 122, .07, .05, .9, .1); },
-  thunderFar: v => { noise('lowpass', 240, 60, .7, .42 * v, .25, 2.4); noise('lowpass', 420, 90, .8, .2 * v, .05, .9, .35); tone('sine', 48, 30, .22 * v, .3, 1.8); },
+  thunderFar: v => { if (rec('farThunder', v)) return;  noise('lowpass', 240, 60, .7, .42 * v, .25, 2.4); noise('lowpass', 420, 90, .8, .2 * v, .05, .9, .35); tone('sine', 48, 30, .22 * v, .3, 1.8); },
   boom: () => { tone('sine', 130, 18, 1, .002, 2.2); noise('lowpass', 5000, 50, .7, 1, .001, 1.9); noise('bandpass', 900, 180, .8, .8, .01, 1.2, .06); tone('sine', 2100, 1900, .06, .05, 2.4, .1); },
-  zap: () => { noise('highpass', 5200, 2400, 1, .5, .001, .2); tone('sawtooth', 900, 90, .2, .002, .16); tone('square', 124, 118, .09, .01, .4); },
+  zap: () => { if (spark(.4, 1.7, .45)) return;  noise('highpass', 5200, 2400, 1, .5, .001, .2); tone('sawtooth', 900, 90, .2, .002, .16); tone('square', 124, 118, .09, .01, .4); },
   block: () => rec('block') || sfx.clack(),
   clack: () => rec('clack') || sfx.stick(),
-  stick: () => { metal(.16, .32, r(330, 370)); noise('lowpass', 1800, 150, .7, .7, .002, .13); tone('sine', 120, 50, .6, .002, .16); },
+  stick: () => { if (rec('stab', .34, 1.1, 1.1)) return;  metal(.16, .32, r(330, 370)); noise('lowpass', 1800, 150, .7, .7, .002, .13); tone('sine', 120, 50, .6, .002, .16); },
   parry: () => { if (rec('parry')) return; metal(.24, 1.1, 720); noise('highpass', 5000, 2500, .7, .4, .001, .09); tone('sine', 170, 60, .6, .002, .2); },
-  guardBreak: () => { metal(.22, .7, 210); noise('lowpass', 3000, 120, .7, .9, .002, .35); },
-  hurt: () => { noise('lowpass', 1500, 130, .8, .9, .002, .18); tone('sine', 130, 38, .9, .002, .22); rec('hurt') || voice(190, 160, 110, .2, .25, 12, 600); },
+  guardBreak: () => { if (rec('block', .8, .72)) { rec('bash', .3, .8); rec('plateHit', .5, .72); return; } metal(.22, .7, 210); noise('lowpass', 3000, 120, .7, .9, .002, .35); },
+  hurt: () => { if (rec('hurt', 1.15)) { rec('flesh', 1, .84); rec('plateHit', .6, .9); return; } noise('lowpass', 1500, 130, .8, .9, .002, .18); tone('sine', 130, 38, .9, .002, .22); voice(190, 160, 110, .2, .25, 12, 600); },
   roll: () => { if (rec('roll')) return; noise('lowpass', 900, 220, .7, .35, .05, .3); noise('bandpass', 1900, 900, 1, .1, .04, .14); },
   step: v => rec('step', v) || noise('lowpass', r(500, 750), 130, .8, .1 * v, .003, .07),
   bigStep: v => { if (rec('bigStep', v)) return; noise('lowpass', 400, 80, .8, .28 * v, .004, .12); tone('sine', 75, 38, .26 * v, .003, .12); },
@@ -279,36 +300,38 @@ export const sfx = {
   // a vent warning (js/vents.js), then its fire. A burst dies away in a second and the column stands for 1.7, so the bonfire carries it on. Tim's choice, version C in dev/vents.html, with bonfire 1 only: the other takes crackled too loudly
   hiss: () => { if (rec('ventWarn')) return; noise('highpass', 2600, 5200, .8, .16, .5, .75); noise('lowpass', 160, 420, 1, .4, .8, .45); },
   fire: () => { const lit = rec('ventBurst', .45, 1, 1.95); if (rec('bonfire', .95, 1, 1.95) || lit) return; noise('lowpass', 1500, 320, .7, .75, .05, 1.65); noise('bandpass', 420, 190, .8, .6, .03, 1.5); tone('sine', 70, 34, .6, .01, .5); },
-  douse: () => { noise('highpass', 5200, 1400, .8, .34, .01, .7); noise('lowpass', 700, 160, .8, .4, .004, .25); },
-  burn: () => { noise('highpass', 3800, 1800, .8, .35, .004, .2); noise('lowpass', 900, 200, .8, .5, .002, .15); },
-  yip: p => voice(430 * p, 690 * p, 380 * p, .4, .13, 38, 1700),
-  yipFar: (t, i) => { tone('triangle', 620 + i * 60, 900 + i * 50, .05, .04, .16, t); tone('triangle', 880 + i * 40, 560, .05, .02, .2, t + .22); },
+  douse: () => { if (rec('ventBurst', .3, 1.35, .6)) return; noise('highpass', 5200, 1400, .8, .34, .01, .7); noise('lowpass', 700, 160, .8, .4, .004, .25); },
+  // on: he has just caught fire. After that it is asked for every half second, so each piece of the bonfire is a different one and overlaps the next
+  burn: on => { if (on) rec('ventBurst', .55, 1.1, 1.1); if (rec('bonfire', .6, 1, .8, undefined, r(0, 1.1))) return; noise('highpass', 3800, 1800, .8, .35, .004, .2); noise('lowpass', 900, 200, .8, .5, .002, .15); },
+  yip: p => rec('yip', .5, p) || voice(430 * p, 690 * p, 380 * p, .4, .13, 38, 1700),
+  yipFar: (t, i) => { lag = t; try { if (rec('yip', .22, .95 + i * .06)) return; } finally { lag = 0; }  tone('triangle', 620 + i * 60, 900 + i * 50, .05, .04, .16, t); tone('triangle', 880 + i * 40, 560, .05, .02, .2, t + .22); },
   pupGrowl: () => rec('pupGrowl') || voice(150, 215, 185, .4, .5, 44, 1050),
   pupYelp: dead => rec('pupYelp', dead ? 1.2 : 1, dead ? .82 : 1.05) || voice(620, 880, dead ? 210 : 420, .5, dead ? .42 : .2, 26, 1900),
-  tear: () => { noise('bandpass', 700, 1900, 2.4, .32, .01, .16); noise('lowpass', 1100, 240, 2, .3, .01, .14, .07); },
-  snap: () => { noise('highpass', 3200, 1200, 1, .5, .001, .05); tone('sine', 240, 80, .5, .002, .08); },
-  brace: k => { tone('triangle', 150 + k * 110, 190 + k * 150, .12, .03, .22); noise('lowpass', 700, 180, .8, .22, .01, .16); },
+  tear: () => { if (rec('splat', .5, .8)) { rec('flesh', .2, 1.3, .25); return; }  noise('bandpass', 700, 1900, 2.4, .32, .01, .16); noise('lowpass', 1100, 240, 2, .3, .01, .14, .07); },
+  // a hyena's teeth closing on him
+  snap: () => { if (rec('bone', .5, 1.35, .3)) { rec('flesh', .5, 1.2); return; } noise('highpass', 3200, 1200, 1, .5, .001, .05); tone('sine', 240, 80, .5, .002, .08); },
+  brace: k => { if (rec('bigStep', .45 + .2 * k, 1.1)) { rec('plateHit', .16 + .08 * k, .85 + .25 * k); return; }  tone('triangle', 150 + k * 110, 190 + k * 150, .12, .03, .22); noise('lowpass', 700, 180, .8, .22, .01, .16); },
   bash: () => { if (rec('bash')) return; metal(.26, .55, 190); tone('sine', 140, 30, 1, .002, .4); noise('lowpass', 2400, 90, .8, 1, .002, .3); },
-  swap: () => { metal(.09, .22, 420); noise('bandpass', 1500, 500, 1.2, .22, .05, .18); tone('sine', 110, 60, .3, .01, .12); },
+  swap: () => { if (rec('plateHit', .3, 1.3, .4)) { rec('swing', .45, .8); return; }  metal(.09, .22, 420); noise('bandpass', 1500, 500, 1.2, .22, .05, .18); tone('sine', 110, 60, .3, .01, .12); },
   axe: () => { if (rec('whirlwind')) return; // once a turn: the whooshes overlap into one long whirl
     noise('bandpass', 170, 760, 1.1, .62, .1, .26); tone('sine', 90, 52, .3, .06, .22); },
   gale: () => { if (rec('whirlwind', .8, .9)) return; noise('bandpass', 320, 1150, 1.5, .55, .3, .9); noise('lowpass', 600, 220, .8, .4, .2, 1); },
   // something under the water, coming up; then the hands breaking the surface
-  burble: () => { for (let i = 0; i < 7; i++) { const f = r(90, 230), t = i * r(.08, .13); tone('sine', f, f * r(1.7, 2.6), .16, .01, .09, t); } noise('lowpass', 260, 520, 2, .2, .5, .3); },
+  burble: () => { if (rec('bubbles', .6)) return;  for (let i = 0; i < 7; i++) { const f = r(90, 230), t = i * r(.08, .13); tone('sine', f, f * r(1.7, 2.6), .16, .01, .09, t); } noise('lowpass', 260, 520, 2, .2, .5, .3); },
   grasp: () => { if (rec('hands', .9)) return; noise('lowpass', 2600, 400, .8, .5, .004, .35); noise('bandpass', 700, 1500, 3, .16, .05, .5, .03); for (let i = 0; i < 4; i++) tone('sawtooth', r(120, 190), r(70, 110), .035, .05, .4, i * .04); },
   // a blade going through plate into what is under it: the cut, the clang, and the plate ringing on. meat: 0 all armour, 1 all flesh
   armour: (big, meat = .3) => {
     const m = .5 + .55 * meat, c = 1.15 - .55 * meat; /* always both */ rec('flesh', (big ? 1.15 : .85) * m, big ? .86 : .98) || sfx.thump(big); rec('splat', (big ? 1.1 : .8) * m, big ? .9 : 1.04);
-    rec('plateHit', (big ? 1.5 : 1.15) * c, big ? .82 : 1); rec('block', (big ? 1.1 : .85) * c, big ? .72 : .9); metal((big ? .13 : .085) * c, big ? .8 : .45, r(big ? 170 : 250, big ? 240 : 360)); metal(.03 * c, .2, r(950, 1500)); noise('highpass', 5600, 3000, .7, .15 * c, .001, .05); if (big) noise('bandpass', 2300, 1400, 6, .1 * c, .01, .35, .05); // plates settling
+    rec('plateHit', (big ? 1.5 : 1.15) * c, big ? .82 : 1); rec('block', (big ? 1.1 : .85) * c, big ? .72 : .9); // recordings only: the rings made in code that lay over them are gone
   },
   // a blade on Mother Veyra: steel into dry bone, with only a little of the wet. on 'bell': the bell on her neck takes it and rings; 'cloth': the skirt, where most blows land: still bone, with a thump of wet cloth over it
   bone: (big, on = 'bone') => {
-    const k = (big ? 1.4 : 1.15) * (on === 'bell' ? .5 : 1); rec('bone', k, big ? .86 : 1.04) || sfx.clack(); rec('chop', (on === 'bell' ? .3 : .85) * k, big ? .82 : 1) || rec('clack', .6 * k, big ? .8 : .98); /* an axe going into dry wood: the splitting crack of the bone */ if (on !== 'bell') metal(.05 * k, .16, r(1100, 1700)), rec('flesh', on === 'cloth' ? .42 : .25, big ? .9 : 1.05);
+    const k = (big ? 1.4 : 1.15) * (on === 'bell' ? .5 : 1); rec('bone', k, big ? .86 : 1.04) || sfx.clack(); rec('chop', (on === 'bell' ? .3 : .85) * k, big ? .82 : 1) || rec('clack', .6 * k, big ? .8 : .98); /* an axe going into dry wood: the splitting crack of the bone */ if (on !== 'bell') rec('block', .12 * k, 1.4, .3), rec('flesh', on === 'cloth' ? .42 : .25, big ? .9 : 1.05);
     if (on === 'bell') { ring(struck++ % 2 ? 392 : 440, (big ? .9 : .6) * BELLS, big ? 1.6 : 1.1); rec('block', big ? 1.1 : .8, .85); }
   },
   // Orrun: a drowned, regal groan, and plate settling with each step
   king: (k = 1) => { if (rec('growlKing', Math.min(1.2, k), .92)) return; voice(88, 118, 62, .62 * k, 1.5, 8, 520); voice(59, 74, 44, .4 * k, 1.7, 13, 330); noise('bandpass', 900, 380, 1.4, .1 * k, .3, 1.1); },
-  plate: v => { rec('bigStep', v * .7); noise('bandpass', r(2600, 3600), 1900, 5, .1 * v, .002, .07); noise('bandpass', r(4200, 5600), 3000, 7, .05 * v, .002, .05, .04); },
+  plate: v => { rec('bigStep', v * .7); rec('plateHit', .13 * v, r(1.2, 1.5), .3); },
   // the dead in him. Drawn in: a rising breath with voices in it. Let out: a rush of air and a crowd of wails
   // march: the procession going by. stab: his sword into the floor. boneGrow: his arm
   neigh: () => { rec('neigh') || sfx.souls(true); }, gallop: () => { rec('gallop') || sfx.souls(true); }, // the jousting ghost
@@ -316,21 +339,22 @@ export const sfx = {
   souls: out => { if (rec(out ? 'wail' : 'breath')) return; if (!out) { noise('bandpass', 300, 1500, 2.4, .34, .5, .12); for (let i = 0; i < 3; i++) voice(r(150, 210), r(240, 330), r(330, 420), .07, .6, r(5, 8), r(700, 1100)); return; } noise('lowpass', 2600, 120, .7, .9, .004, .9); noise('bandpass', 1500, 340, 1.3, .5, .03, 1.3); tone('sine', 92, 28, .8, .004, .9); for (let i = 0; i < 7; i++) voice(r(230, 360), r(420, 720), r(150, 240), r(.1, .19), r(.9, 1.7), r(5, 9), r(800, 1700)); },
   // a tall window blown in: the crack, the sheet coming apart, then pieces ringing on the stone for a second after
   glass: (k = 1) => { if (rec('glass', k)) return; noise('highpass', 5200, 2600, .8, .7 * k, .001, .16); noise('bandpass', 3300, 1500, 1.2, .55 * k, .004, .5); noise('highpass', 7600, 4800, .7, .24 * k, .05, 1.0); noise('lowpass', 420, 70, .8, .5 * k, .002, .3); for (let i = 0; i < 16; i++) { const f = r(2100, 6800), t = r(.03, 1.15); tone('sine', f, f * .995, r(.02, .06) * k, .001, r(.05, .22), t); if (i % 2) tone('triangle', f * 1.47, f * 1.46, .018 * k, .001, .07, t); } },
-  gather: () => { tone('sine', 220, 660, .09, .42, .2); noise('bandpass', 900, 2600, 2, .1, .46, .16); },
-  lunge: () => { noise('bandpass', 700, 3200, 1.3, .42, .07, .3); noise('highpass', 6500, 3800, .8, .1, .05, .55); [1319, 1760, 2637].forEach((f, i) => tone('sine', f, f * .985, .045, .01, .5, .03 + i * .045)); tone('sine', 120, 62, .3, .01, .22); },
+  gather: () => { if (rec('whirlwind', .45, 1.25)) return;  tone('sine', 220, 660, .09, .42, .2); noise('bandpass', 900, 2600, 2, .1, .46, .16); },
+  lunge: () => { if (rec('heavySwing', 1, 1.15)) { rec('whirlwind', .5, 1.45); return; }  noise('bandpass', 700, 3200, 1.3, .42, .07, .3); noise('highpass', 6500, 3800, .8, .1, .05, .55); [1319, 1760, 2637].forEach((f, i) => tone('sine', f, f * .985, .045, .01, .5, .03 + i * .045)); tone('sine', 120, 62, .3, .01, .22); },
   crit: () => { if (rec('crit')) return; metal(.2, .5, 980); noise('highpass', 4200, 1500, .8, .6, .001, .16); tone('sine', 210, 48, .8, .002, .3); },
-  crackle: () => noise('highpass', r(3800, 6500), 2600, 1.5, .09, .001, .05),
+  crackle: () => spark(.09, 2, .09, r(0, .5)) || noise('highpass', r(3800, 6500), 2600, 1.5, .09, .001, .05),
   inhale: () => rec('inhale') || noise('bandpass', 300, 1500, 1.6, .5, .5, .12),
   roar: () => { if (rec('roar')) return; voice(105, 235, 150, 1, 1.1, 31, 800); voice(210, 450, 280, .7, 1, 47, 1350); noise('bandpass', 900, 500, .7, .7, .05, .9); tone('sine', 58, 34, .8, .05, .9); },
-  stun: () => { tone('sine', 3150, 3050, .13, .02, 1.9); tone('sine', 95, 40, .8, .004, .5); },
+  // the ringing in his ears is made in code and stays: Tim likes it. The blow under it is a recording
+  stun: () => { tone('sine', 3150, 3050, .13, .02, 1.9); rec('flesh', 1, .6) && rec('bigStep', .9, .7) || tone('sine', 95, 40, .8, .004, .5); },
   enrage: () => { if (rec('enrage')) return; voice(75, 210, 130, 1, 2, 23, 620); voice(150, 390, 230, .7, 1.8, 41, 1100); tone('sine', 62, 30, .9, .3, 1.6); noise('lowpass', 500, 90, .8, .6, .4, 1.4); },
   yelp: () => rec('yelp') || voice(280, 420, 120, .55, .4, 24, 1200),
   die: () => { if (rec('die')) return; voice(170, 120, 38, .9, 2.2, 21, 700); },
-  drink: () => [0, .14, .28].forEach(t => tone('sine', 260, 420, .16, .02, .08, t)),
+  drink: () => rec('gulp') || [0, .14, .28].forEach(t => tone('sine', 260, 420, .16, .02, .08, t)),
   heal: () => { if (rec('healing')) return; [523, 659, 784, 1047].forEach((f, i) => tone('sine', f, f * 1.004, .12, .03, .8, i * .06)); noise('highpass', 5200, 8200, .8, .1, .05, .6); tone('triangle', 196, 262, .14, .06, .6); },
   charge: () => tone('triangle', 300, 620, .15, .02, .22),
   death: () => { if (rec('loss', 1, 1)) return; noise('lowpass', 900, 70, .8, .45, .004, .4); threeNotes(); },
   lose: () => BANK.loss.takes?.length || tone('triangle', 110, 110, .1, .8, 2.2), // a quiet octave over the held note of death()
-  win: () => [147, 220, 294, 370, 440].forEach((f, i) => tone('triangle', f, f, .16, .5, 3, i * .16)),
-  drum: v => { tone('sine', 88, 36, .4 * v, .003, .32); noise('lowpass', 420, 80, .8, .18 * v, .002, .1); },
+  win: () => rec('victory') || [147, 220, 294, 370, 440].forEach((f, i) => tone('triangle', f, f, .16, .5, 3, i * .16)),
+  drum: () => { }, // a drum made in code used to stand in when there was no fight music (practice, or music off). Tim turned it down; the name stays because saved replays may call it
 };

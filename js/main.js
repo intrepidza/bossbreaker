@@ -250,14 +250,13 @@ function step(h) {
     else if (flung) { const nx = P.pos.x / rad, nz = P.pos.z / rad, v = P.vel.x * nx + P.vel.z * nz; if (v > 0) { P.vel.x -= nx * v * 1.4; P.vel.z -= nz * v * 1.4; sfx.dent(); g.shake(.5); } } }
   if (P.state !== 'impaled') for (const [o, r] of [[P, RAD - .85], [B, RAD - 1.5 * B.rig.S]]) { const l = Math.hypot(o.pos.x, o.pos.z); if (l > r) { o.pos.x *= r / l; o.pos.z *= r / l; } }
 }
-let beat = 0; const PAT = [1, 0, 0, .5, 0, 0, .8, 0], PAT2 = [1, 0, .5, .6, 0, .5, .9, .4];
+
 function advance(dt) {
   g.real = (g.real || 0) + dt; if (g.endT !== undefined) g.endT += dt; pollPad(dt); if (g.mode === 'pause') return; if (g.mode === 'title') { title.update(dt); return; }
   if (set) { set.clear.value.copy(view.piv); tape.hush(() => set.update(dt)); } else tape.hush(() => g.wind.update(dt)); if (tape.on ? tape.advance(dt) : tape.still) return; if (!tape.on) tape.tick(dt);
   g.intro?.update(dt); if (g.mode === 'play') g.clock += dt; // real fight time: pauses and the cutscene do not count
   let s = dt; if (g.hitstop > 0) { g.hitstop -= dt; s *= .04; } else if (g.slowT > 0) { g.slowT -= dt; s *= g.slowK; }
   try { if (g.cut && !tape.on) tape.hush(() => g.cut.update(dt)); else g.cut?.update(dt); } catch (e) { console.error(e); g.cut.finish(); } /* whatever goes wrong in a death scene, the win still counts */ const n = Math.max(1, Math.ceil(s * 120)); tape.before(); for (let i = 0; i < n; i++) step(s / n); tape.after();
-  if (g.mode === 'play' && !g.test) { const b0 = beat | 0; beat += dt * [4.2, 5.2, 6.6][B.phase - 1]; if ((beat | 0) !== b0) { const v = (B.phase >= 2 ? PAT2 : PAT)[(beat | 0) % 8]; if (v && !music.fighting) sfx.drum(v * .55); /* the war drum only stands in when there is no fight music */ } }
   tape.hush(() => settle(s, dt));
 }
 // the drawing half of a frame. s: how much time passed in the ring; dt: and in the room

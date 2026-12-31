@@ -141,12 +141,12 @@ export class Player {
   // ---- his weapon knocked out of his hand: it flies, lands and waits for him. Until he has it he can roll, jump, drink and, if it was the sword, still hold his shield up ----
   disarm(from) {
     if (this.lost || this.hp <= 0) return; if (this.swap.on) this.swap.settle(this.weapon); const g = this.g, o = this.weapon === 'axe' ? this.axe : this.sword, y = Math.atan2(this.pos.x - from.x, this.pos.z - from.z) + rnd(1.45, 2.05) * (Math.random() < .5 ? -1 : 1), D = rnd(5.5, 7.5); /* off to one side, past him rather than behind: where it can be seen */ g.scene.attach(o); let x = this.pos.x + Math.sin(y) * D, z = this.pos.z + Math.cos(y) * D; const r = Math.hypot(x, z); if (r > 13) { x *= 13 / r; z *= 13 / r; }
-    this.lost = { o, t: 0, T: .95, from: o.position.clone(), to: V(x, 0, z), axe: this.weapon === 'axe', q: o.quaternion.clone(), yaw: rnd(6.28) }; this.blocking = false; this.lungeT = 0; sfx.parry(); sfx.clink(); g.fx.sparks(o.position, 50, [1, .85, .5], 10); g.note(`Your ${this.weapon} is gone: go and get it`);
+    this.lost = { o, t: 0, T: .95, from: o.position.clone(), to: V(x, 0, z), axe: this.weapon === 'axe', q: o.quaternion.clone(), yaw: rnd(6.28) }; this.blocking = false; this.lungeT = 0; sfx.parry(); sfx.scrap(); g.fx.sparks(o.position, 50, [1, .85, .5], 10); g.note(`Your ${this.weapon} is gone: go and get it`);
   }
   seek(h) {
     const L = this.lost, g = this.g; if (!L) return; const o = L.o, was = L.t; L.t += h; const u = clamp(L.t / L.T), end = tv.copy(L.to).setY(L.axe ? .92 : .86);
     if (u < 1) { o.position.lerpVectors(L.from, end, u); o.position.y += Math.sin(u * Math.PI) * 2.3; o.rotation.set((1 - u) * 17 + Math.PI + .16, L.yaw, .12); if (Math.random() < h * 40) g.fx.p(o.position.x, o.position.y, o.position.z, 0, 0, 0, { l: .3, s: .07, s1: .01, c: [1, .85, .5], a: .8 }); return; }
-    if (was < L.T) { o.position.copy(end); o.rotation.set(Math.PI + .16, L.yaw, .12); sfx.stick(); g.fx.sparks(tv.copy(L.to).setY(.1), 24, [1, .8, .45], 5); g.fx.dust(L.to.x, L.to.z, 10, 2, .4, .3); }
+    if (was < L.T) { o.position.copy(end); o.rotation.set(Math.PI + .16, L.yaw, .12); sfx.lodge(); g.fx.sparks(tv.copy(L.to).setY(.1), 24, [1, .8, .45], 5); g.fx.dust(L.to.x, L.to.z, 10, 2, .4, .3); }
     if (Math.hypot(this.pos.x - L.to.x, this.pos.z - L.to.z) < 1.25 && this.hp > 0 && this.pos.y < 1 && (this.free || this.state === 'roll')) { const w = this.weapon; this.equip(w); sfx.swap(); g.fx.sparks(tv.copy(L.to).setY(1), 16, [1, .85, .5], 4); g.note(w === 'axe' ? 'Axe in hand' : 'Sword in hand'); }
   }
   get axed() { return this.weapon === 'axe' && !this.lost; } // how he carries himself
@@ -293,8 +293,8 @@ export class Player {
   // each impact of the throw: two hard bounces, then the body keeps rolling along the ground
   slam() {
     const g = this.g, fx = g.fx, n = this.bounces++, k = [1, .75, .55][Math.min(n, 2)], x = this.pos.x, z = this.pos.z, chest = this.rig.chest.getWorldPosition(V());
-    if (this.gentle) { fx.dust(x, z, 18 * k | 0, 4 * k, .6, .45); g.shake(.6 * k); sfx.thud(.8 * k); sfx.plate(.7 * k); this.vel.multiplyScalar(.76); if (!n) { this.vy = 2.6; this.airborne = true; } return; }
-    fx.dust(x, z, 26 * k | 0, 5 * k, .75, .5); if (n < 2) fx.rocks(x, z, 9 * k | 0, 4.5); fx.blood(chest, V(this.vel.x, 4, this.vel.z).normalize(), 40 * k | 0); g.shake(1.05 * k); g.stop(.1 * k); sfx.thud(k); this.dent(chest, V(0, 1, 0), .4 * k, n === 0);
+    if (this.gentle) { fx.dust(x, z, 18 * k | 0, 4 * k, .6, .45); g.shake(.6 * k); sfx.land(.8 * k); this.vel.multiplyScalar(.76); if (!n) { this.vy = 2.6; this.airborne = true; } return; }
+    fx.dust(x, z, 26 * k | 0, 5 * k, .75, .5); if (n < 2) fx.rocks(x, z, 9 * k | 0, 4.5); fx.blood(chest, V(this.vel.x, 4, this.vel.z).normalize(), 40 * k | 0); g.shake(1.05 * k); g.stop(.1 * k); sfx.land(k); this.dent(chest, V(0, 1, 0), .4 * k, n === 0);
     this.vel.multiplyScalar(.76); if (n < 2) { this.vy = [4.3, 3][n]; this.airborne = true; }
     if (n === 0) { sfx.hurt(); g.hurtFlash(); const v = this.vel.clone(); if (this.hurtHp(14)) { this.push.copy(v).multiplyScalar(.6); this.vel.set(0, 0, 0); } }
   }
@@ -304,7 +304,7 @@ export class Player {
     if (this.airborne || !this.bounces) { this.turns = turns; return; }
     this.vel.multiplyScalar(Math.exp(-1.7 * h)); if (this.vel.length() < 2.4) this.vel.setLength(2.4); // roll on until it can settle on its back
     this.dustT -= h; if (this.dustT < 0) { this.dustT = .045; this.g.fx.dust(this.pos.x, this.pos.z, 3, 1.8, .5, .4); }
-    if (turns !== this.turns) { this.turns = turns; sfx.thud(.4); this.g.shake(.22); if (!this.gentle) this.g.fx.splats.add(this.pos.x, this.pos.z, rnd(.4, .8)); }
+    if (turns !== this.turns) { this.turns = turns; sfx.land(.4); this.g.shake(.22); if (!this.gentle) this.g.fx.splats.add(this.pos.x, this.pos.z, rnd(.4, .8)); }
     if (v < 3.6 && Math.abs(wrap(this.spin + 1.35)) < .3) { const s = this.vel.clone(); this.act('knock', .12); this.t = .34; this.inv = 1.35; this.push.copy(s); this.vel.set(0, 0, 0); }
   }
   // just before he is posed: where his shield arm really goes
@@ -488,10 +488,10 @@ export class Player {
     const g = this.g, y = this.rig.yaw, blow = this.blow.lengthSq() > .1 ? this.blow.clone() : V(Math.sin(y), 0, Math.cos(y)).multiplyScalar(1.3), vel = V(this.vel.x + this.push.x, this.airborne ? this.vy : 0, this.vel.z + this.push.z).clampLength(0, 9); this.showFlask(false);
     this.doll = new Ragdoll(this.rig, { vel, blow, scene: g.scene, R: { belly: .15, neck: .1, head: .11, headY: .2, face: [.09, .12, .08], shoulder: .12, elbow: .06, wrist: .055, hip: .12, knee: .075, ankle: .055, toe: .04 },
       props: [{ obj: this.axe, pts: [[0, -.75, 0], [0, 1.0, 0]], r: .05 }, { obj: this.sword, pts: [[0, -.13, 0], [0, 1.03, 0]], r: .03 }, { obj: this.shield, pts: [[-.25, .3, 0], [.25, .3, 0], [0, -.42, 0]], r: .035 }].filter(q => this.rig.side.some(f => q.obj.parent === f.hand)), // slung gear stays on the body
-      onThud: p => { sfx.thud(.75); g.fx.dust(p.x, p.z, 14, 2.4, .45, .4); g.shake(.35); g.fx.blood(p.clone(), V(0, .4, 0), 30); } });
+      onThud: p => { sfx.land(.75); g.fx.dust(p.x, p.z, 14, 2.4, .45, .4); g.shake(.35); g.fx.blood(p.clone(), V(0, .4, 0), 30); } });
   }
   // fire: no stagger and no blocking it, but it clings for 3s and blackens the armour
-  ignite() { const g = this.g, fresh = this.burn <= 0; this.burn = BURNS; if (!fresh) return; this.burnRolls = 0; this.burnT = .5; sfx.burn(); g.shake(.3); g.hurtFlash(); g.note('On fire'); this.char(.16); this.hurtHp(6); }
+  ignite() { const g = this.g, fresh = this.burn <= 0; this.burn = BURNS; if (!fresh) return; this.burnRolls = 0; this.burnT = .5; sfx.burn(true); g.shake(.3); g.hurtFlash(); g.note('On fire'); this.char(.16); this.hurtHp(6); }
   smother() { // two rolls in one burn put it out
     const g = this.g; this.burnRolls++; for (let i = 0; i < 16; i++) g.fx.p(this.pos.x + rnd(-.5, .5), rnd(.1, .8), this.pos.z + rnd(-.5, .5), rnd(-1.2, 1.2), rnd(.8, 2.4), rnd(-1.2, 1.2), { l: rnd(.5, 1.1), s: .2, s1: rnd(.6, 1), c: [.55, .53, .5], a: .4, d: 1.4 });
     if (this.burnRolls < 2) { g.note('Roll once more'); return; } this.burn = 0; sfx.douse(); g.note('Flames out');
