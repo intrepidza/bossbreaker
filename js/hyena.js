@@ -31,7 +31,7 @@ class Hyena {
     for (const p of [H, this.jaw, ...this.legs.map(L => L.paw)]) p.traverse(m => { if (m.isMesh && m.material !== hide && m.material !== dark) m.castShadow = false; }); // small parts add nothing to the shadow
     this.mouth = new T.Object3D(); this.mouth.position.set(0, -.04, .22); H.add(this.mouth); this.stains = new Stains([this.root]); this.vel = V(); this.dir = V(); this.off();
   }
-  off() { this.state = 'off'; this.root.visible = false; this.p = { y: 0, pitch: 0, roll: 0, head: 0, jaw: 0, tuck: 0 }; }
+  off() { this.state = 'off'; this.root.visible = false; this.root.rotation.set(0, 0, 0); /* a replay can leave it tipped over */ this.p = { y: 0, pitch: 0, roll: 0, head: 0, jaw: 0, tuck: 0 }; }
   get alive() { return !['off', 'dead', 'flee'].includes(this.state); }
   spawn(ang, wait) { this.off(); this.stains.clear(); this.hp = PUP_HP; this.root.visible = true; this.pos.set(Math.cos(ang) * 23, 0, Math.sin(ang) * 23); this.yaw = Math.atan2(-this.pos.x, -this.pos.z); this.vel.set(0, 0, 0); this.vy = 0; this.phase = rnd(1); this.inside = false; this.wait = wait; this.spin = Math.random() < .5 ? 1 : -1; this.go('enter'); }
   go(s) { this.state = s; this.t = 0; this.bit = false; if (this.dec) { this.dec.dead = true; this.dec = null; } }

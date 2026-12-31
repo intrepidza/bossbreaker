@@ -135,7 +135,7 @@ export function fur(part, o) {
 const _a = V(), _q = new T.Quaternion(); let furTime = 0;
 export function updateFur(h) {
   furTime += h; h = Math.min(h, .033);
-  furParts.forEach((f, i) => {
+  furParts.forEach((f, i) => { if (!f.m.visible && !f.m.userData.wind) return; // put away for good (head.js, pack.js)
     f.m.getWorldPosition(_a); if (!f.lag) f.lag = _a.clone();
     for (let s = 0; s < 2; s++) { const hh = h / 2; f.vel.addScaledVector(_a.clone().sub(f.lag), f.k * hh).multiplyScalar(Math.exp(-9 * hh)); f.lag.addScaledVector(f.vel, hh); }
     _a.subVectors(f.lag, _a).multiplyScalar(2.2).clampLength(0, 1.1); const fw = .4 + .12 * Math.sin(furTime * 5.3 + i * 1.7); _a.x += wind.x * fw + Math.sin(furTime * 2.1 + i) * .06; _a.z += wind.z * fw + Math.cos(furTime * 1.6 + i) * .05;
