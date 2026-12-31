@@ -23,6 +23,7 @@ import { Wind } from './wind.js';
 import { Title } from './title.js';
 import { Cutscene } from './cutscene.js';
 import { Intro } from './intro.js';
+import { Touch } from './touch.js';
 import { fastest, submit, cleanName, clock, net, TOP, replays, fetchReplay, keepReplay } from './leaderboard.js';
 
 const $ = id => document.getElementById(id), canvas = $('view');
@@ -74,7 +75,7 @@ canvas.addEventListener('mousedown', e => { input.padOn = false; if (g.mode === 
 addEventListener('mouseup', e => { input.mouse[e.button] = false; }); addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => { if (g.mode === 'play' && (document.pointerLockElement || !hadLock)) { input.mx += clamp(e.movementX, -150, 150); input.my += clamp(e.movementY, -150, 150); } });
 let hadLock = false;
-function lockPointer() { if (!document.pointerLockElement) try { canvas.requestPointerLock()?.catch?.(() => { }); } catch { } }
+function lockPointer() { if (!touch.on && !document.pointerLockElement) try { canvas.requestPointerLock()?.catch?.(() => { }); } catch { } }
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) hadLock = true; else if (hadLock && g.mode === 'play') pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && g.mode === 'play' && !g.test) pause(); });
 
@@ -92,9 +93,9 @@ function pollPad(dt) {
   }
   const k = input.keys, K = (a, b) => k.has(a) || k.has(b); x += K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft'); z += K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown');
   const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; }
-  if (g.mode !== 'play') x = z = 0; const s = Math.sin(view.yaw), c = Math.cos(view.yaw); input.world.set(s * z - c * x, 0, c * z + s * x);
+  touch.update(dt, tape.on); x += touch.x; z += touch.z; if (g.mode !== 'play') x = z = 0; const s = Math.sin(view.yaw), c = Math.cos(view.yaw); input.world.set(s * z - c * x, 0, c * z + s * x);
   if (g.test) { if (g.test.move) input.world.copy(g.test.move); Object.assign(input.held, g.test.held); return; }
-  input.held.block = !!input.mouse[2] || b(4); input.held.sprint = K('ShiftLeft', 'ShiftRight') || (b(1) && bT > .24); input.held.heavy = !!input.mouse[0] || b(5) || b(7);
+  input.held.block = !!input.mouse[2] || b(4) || touch.held.block; input.held.sprint = K('ShiftLeft', 'ShiftRight') || (b(1) && bT > .24) || touch.held.sprint; input.held.heavy = !!input.mouse[0] || b(5) || b(7) || touch.held.heavy;
 }
 
 // ---------- camera ----------
@@ -155,7 +156,8 @@ const beaten = () => store.get('beaten', false) || store.get('best', 0) > 0; // 
 // who a win opens the way to: beating one puts the next on the title screen for good
 const NEXT = { skarn: { who: 'veyra', key: 'beaten', say: 'Face Mother Veyra' }, veyra: { who: 'orrun', key: 'beaten-veyra', say: 'Face Orrun' } };
 const wayOpen = () => { const all = !$('goprac').hidden; $('go').textContent = beaten() ? 'Face Skarn' : 'Enter the ring'; /* one boss among others, once there are others */ $('goveyra').hidden = !beaten() && !all; $('goorrun').hidden = !store.get('beaten-veyra', false) && !all; }; wayOpen();
-addEventListener('keydown', e => { if (g.mode !== 'title' || $('title').hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !(e.code === 'Backquote' || e.key === '~')) return; const h = !$('goprac').hidden; for (const id of ['goprac', 'goveyraprac', 'goorrunprac']) $(id).hidden = h; wayOpen(); }, true);
+addEventListener('keydown', e => { if (g.mode !== 'title' || $('title').hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey || !(e.code === 'Backquote' || e.key === '~')) return; secret(); }, true); function secret() { const h = !$('goprac').hidden; for (const id of ['goprac', 'goveyraprac', 'goorrunprac']) $(id).hidden = h; wayOpen(); }
+const touch = new Touch(g, input, { pause: () => pause(), skip: () => tape.on ? tape.stop() : g.mode === 'intro' ? g.intro.finish() : g.cut?.skip(), secret: () => { if (g.mode === 'title' && !idle()) secret(); } }); // phones and tablets
 addEventListener('keydown', e => { if (!idle() || e.repeat || e.ctrlKey || e.altKey || e.metaKey || /^(Tab|Escape|Shift|Control|Alt|Meta|F\d*|f|CapsLock)/.test(e.key)) return; e.preventDefault(); e.stopPropagation(); reveal(); addEventListener('keyup', () => setTimeout(() => g.mode === 'title' && $('go').focus({ preventScroll: true })), { once: true }); }, true); // the focus waits for the key to come up, so one press can't also start the fight
 document.addEventListener('visibilitychange', () => { if (g.mode === 'title') audio.suspend(document.hidden); });
 const musicLabel = () => { $('music').textContent = $('music2').textContent = `Music: ${!opt.music ? 'off' : music.state === 'loading' ? 'loading' : music.state === 'failed' ? 'could not load, click to retry' : 'on'}`; }; music.onstate = musicLabel; musicLabel();
@@ -180,12 +182,12 @@ function start() {
   audio.init(); audio.volume(opt.vol); fresh();
   // practice drops straight in, as do test runs and anyone who prefers less motion
   if (!g.practice && !g.test && !g.manual && !matchMedia('(prefers-reduced-motion: reduce)').matches) { g.mode = 'intro'; g.intro = new Intro(g, () => { g.intro = null; g.mode = 'play'; g.startT = g.time; input.buf = null; input.mouse = {}; show(null); }); }
-  show(null); document.activeElement?.blur(); lockPointer(); $('prac').hidden = $('armbtn').hidden = !g.practice; arm(false); replay.begin(); tape.begin(); if (g.practice) g.note(`Press E when you want ${B.short} to attack`); setTimeout(() => g.mode === 'play' && B.greet(), 350);
+  show(null); document.activeElement?.blur(); lockPointer(); touch.begin(); $('prac').hidden = $('armbtn').hidden = !g.practice; arm(false); replay.begin(); tape.begin(); if (g.practice) g.note(touch.on ? `Pause to let ${B.short} attack` : `Press E when you want ${B.short} to attack`); setTimeout(() => g.mode === 'play' && B.greet(), 350);
 }
 // practice: Skarn's own attacks, off until asked for. The number keys still call up single moves.
 function arm(on) { g.armed = on; $('armed').textContent = $('armbtn').lastChild.textContent = on ? 'on' : 'off'; if (!on) g.pack.scatter(); if (g.mode === 'play') g.note(`${B.short} will ${on ? '' : 'not '}attack`); }
 // the fight, written down as moves (tape.js): watched again from the end screen, from where the player saw it
-const tape = new Tape(g, { fresh, settle, finale: done => { tune(.7); deathScene(done); }, over: () => { $('tapehint').hidden = true; music.endStop(.6); if (g.mode === 'title') { fresh(); g.mode = 'title'; tape.still = false; show('board'); $('hud').classList.remove('on'); $('back').focus(); } else { show('end'); $('tapewatch').focus({ preventScroll: true }); } } }); const watch = (R, says) => { if (!tape.play(R)) return; $('tapehint').textContent = `${says}. Esc to close`; $('tapehint').hidden = false; show(null); }; $('tapewatch').onclick = () => watch(tape.last, 'Replay'); $('tape').addEventListener('keydown', e => e.stopPropagation()); // Enter there is the button, not a rematch
+const tape = new Tape(g, { fresh, settle, finale: done => { tune(.7); deathScene(done); }, over: () => { $('tapehint').hidden = true; music.endStop(.6); if (g.mode === 'title') { fresh(); g.mode = 'title'; tape.still = false; show('board'); $('hud').classList.remove('on'); $('back').focus(); } else { show('end'); $('tapewatch').focus({ preventScroll: true }); } } }); const watch = (R, says) => { if (!tape.play(R)) return; $('tapehint').textContent = touch.on ? says : `${says}. Esc to close`; $('tapehint').hidden = false; show(null); }; $('tapewatch').onclick = () => watch(tape.last, 'Replay'); $('tape').addEventListener('keydown', e => e.stopPropagation()); // Enter there is the button, not a rematch
 const subs = new Subtitles(g, { on: store.get('subtitles', true), keep: v => store.set('subtitles', v) });
 const replay = new Replay(g, canvas, { sound: () => audio.tap(), hush: b => audio.suspend(b), on: store.get('record', true), keep: v => store.set('record', v) }); // a video of the fight, kept until the next one
 function pause() { g.mode = 'pause'; replay.hold(true); show('pause'); input.keys.clear(); input.mouse = {}; if (document.pointerLockElement) document.exitPointerLock(); audio.suspend(true); $('resume').focus(); }
@@ -217,7 +219,7 @@ async function load(ol, msg, mine, run, boss) {
 function offerScore(ms) {
   const run = ++scoreRun, boss = g.who, best = store.get(BEST(boss), 0), fair = !g.practice && !g.test, form = $('saveform'), msg = $('savemsg'), film = tape.last?.won ? tape.last : null; $('sharemsg').hidden = !fair || !film; $('score').hidden = false; form.hidden = !fair; $('save').disabled = false; $('name').value = store.get('name', '');
   msg.textContent = fair ? (best && ms >= best ? `Your best is ${clock(best)}.` : best ? 'A new personal best.' : '') : 'Practice wins are not ranked.'; if (fair && (!best || ms < best)) store.set(BEST(boss), ms);
-  load($('tops'), $('topmsg'), null, run, boss); if (fair) $('name').focus({ preventScroll: true });
+  load($('tops'), $('topmsg'), null, run, boss); if (fair && !touch.on) $('name').focus({ preventScroll: true });
   form.onsubmit = async e => {
     e.preventDefault(); const name = cleanName($('name').value); if (!name) { msg.textContent = 'Enter a name first.'; $('name').focus(); return; }
     store.set('name', name); $('save').disabled = true; msg.textContent = 'Saving';
