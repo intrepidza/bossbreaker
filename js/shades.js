@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { V, rnd, clamp, lerp, smooth } from './rig.js';
 import { Sheet, no } from './mouth.js';
+import { haunt } from './spectres.js';
 
 const TAU = Math.PI * 2, MAX = 20, LIFE = 1.25, REACH = 6.4, K = (r, g) => new T.Color(r, g, 0); // colour carries: r, how dark (0 is a hole); g, how solid
 // one shade, flying along +z: tattered shroud streaming behind, two long arms, then the face, drawn last so its hollows show
@@ -28,7 +29,7 @@ export class Shades {
           q.x+=sin(q.z*5.+t*14.+s*20.)*.26*w; q.y+=cos(q.z*4.+t*11.+s*31.)*.2*w; q.z*=1.+.7*(1.-l)*step(q.z,0.); float ro=(s-.5)*1.1; q.xy=mat2(cos(ro),sin(ro),-sin(ro),cos(ro))*q.xy;
           vec3 p=o+f*D+(r*q.x+u*q.y+f*q.z)*z; p.y=max(p.y,.04); vN=normalize(r*normal.x+u*normal.y+f*normal.z); vV=cameraPosition-p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
       fragmentShader: NOISE + `varying vec3 vN,vV,vP; varying vec2 k; varying float L; uniform float t; void main(){ float d=length(vV), rim=pow(1.-abs(dot(normalize(vN),vV/d)),1.5), n=n3(vP*vec3(9.,9.,4.)+vec3(0.,0.,t*5.)); float gone=smoothstep(.45,1.,L); float al=(.36+.62*rim+.3*n)*k.y*smoothstep(gone-.12,gone+.16,n+.12); al=mix(.88*(1.-gone),al,k.x)*smoothstep(0.,.08,L)*smoothstep(.5,1.6,d)*(1.-gone*.6);
-        if(al<.01)discard; gl_FragColor=vec4(mix(vec3(.015,.02,.03),mix(vec3(.5,.57,.62),vec3(.95,.98,1.),rim),k.x),al); }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; this.mesh.visible = false; g.scene.add(this.mesh);
+        if(al<.01)discard; gl_FragColor=vec4(mix(vec3(.015,.02,.03),mix(vec3(.5,.57,.62),vec3(.95,.98,1.),rim),k.x),al); }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; this.mesh.visible = false; g.scene.add(this.mesh); haunt(this.mesh, 'soul', NOISE, { fade: '1.-smoothstep(.45,1.,L)', green: '.12', thin: 'smoothstep(0.,.08,L)', near: '1.6', tilt: 'a.y*.7', vary: 'varying float L;' }); // the looks made in Blender (spectres.js)
     this.ring = new T.Mesh(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u, vertexShader: 'varying vec2 v; void main(){ v=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: NOISE + 'varying vec2 v; uniform float t; void main(){ float r=length(v), e=1.-exp(-3.4*t), n=n3(vec3(v*9.,t*2.))*.6+n3(vec3(v*24.,t*3.))*.4; float al=smoothstep(e-.34,e-.04,r+n*.12-.06)*smoothstep(e+.02,e-.03,r)*(.35+n)*smoothstep(1.2,.1,t)*.8; if(al<.01||r>1.)discard; gl_FragColor=vec4(.8,.86,.9,al); }' })); this.ring.scale.setScalar(7.5); this.ring.renderOrder = 2; this.ring.visible = false; g.scene.add(this.ring);
   }
