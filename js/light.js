@@ -62,7 +62,7 @@ export class Light {
     if (own) m.fragmentShader = m.fragmentShader.slice(0, at) + ' gl_FragColor=clamp(gl_FragColor,0.,1.); gl_FragColor.rgb*=gl_FragColor.a; gl_FragColor.a=smoothstep(.4,.9,max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b))); }'; m.needsUpdate = true;
   }
   gather() { // whatever has come into being since the last look: armour changes, new ghosts, broken pieces
-    const S = new Set(); this.scene.traverse(o => { for (const m of [o.material ?? []].flat()) { this.sheer(m); if (o.isMesh && m.isMeshStandardMaterial && m.metalness > .3) S.add(m); } }); this.metals = [...S];
+    const S = new Set(); this.scene.traverse(o => { for (const m of [o.material ?? []].flat()) { this.sheer(m); if (o.isMesh && m.isMeshStandardMaterial && (m.metalness > .3 || m.userData.mirror)) S.add(m); } }); this.metals = [...S];
     for (const o of [this.g.player.rig.root, this.g.player.cape?.mesh, this.g.player.sword, this.g.player.axe]) o?.traverse(q => { for (const m of q.isMesh ? [q.material].flat() : []) if (GLOW && !m.stencilWrite) Object.assign(m, { stencilWrite: true, stencilRef: HIM, stencilZPass: T.ReplaceStencilOp }); });
     for (const o of [this.g.boss.rig.root, this.g.boss.cape?.mesh, this.g.boss.cape?.trim]) if (o) this.rim(o);
   }
