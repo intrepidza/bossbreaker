@@ -121,7 +121,6 @@ const BANK = {
   laugh: { n: 4, at: .2, max: 2, db: -17, voice: 3 },
   howl: { n: 4, at: .12, max: 2.2, db: -14, voice: 3, layer: true },
   pupGrowl: { n: 4, at: .25, max: .6, db: -23 },
-  victory: { n: 1, at: .1, max: 3.4, db: -18, ext: 'mp3' },
   yip: { n: 4, at: .2, max: .45, db: -21, ext: 'mp3' }, farThunder: { n: 4, at: .12, max: 2.5, db: -16, ext: 'mp3' }, bubbles: { n: 4, only: [1, 3, 4], at: .1, max: 1.2, db: -19, ext: 'mp3' }, // gulp 2 is too faint to lift, bubbles 2 is mostly spray
   pupYelp: { n: 4, at: .25, max: .5, db: -21 },
   enrage: { n: 4, at: .2, max: 2.4, db: -8.5, voice: 3 },
@@ -355,6 +354,5 @@ export const sfx = {
   charge: () => tone('triangle', 300, 620, .15, .02, .22),
   death: () => { if (rec('loss', 1, 1)) return; noise('lowpass', 900, 70, .8, .45, .004, .4); threeNotes(); },
   lose: () => BANK.loss.takes?.length || tone('triangle', 110, 110, .1, .8, 2.2), // a quiet octave over the held note of death()
-  win: () => rec('victory') || [147, 220, 294, 370, 440].forEach((f, i) => tone('triangle', f, f, .16, .5, 3, i * .16)),
   drum: () => { }, // a drum made in code used to stand in when there was no fight music (practice, or music off). Tim turned it down; the name stays because saved replays may call it
 };
