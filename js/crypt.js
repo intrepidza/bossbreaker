@@ -83,7 +83,7 @@ export class Crypt {
     this.felt = false; for (const b of this.hung) { const u = ang({ x: Math.sin(b.a), z: Math.cos(b.a) }) / TAU; b.wait = passes(u); b.hit = 1; } return true;
   }
   // her second stage: one bell somewhere along the wall takes it up by itself. free: only one whose circle leaves this spot alone
-  loneBell(r, warn, free) { const L = this.sunk.filter(b => b !== this.lastLone && b.s > .7 && !(free && Math.hypot(free.x - b.x, free.z - b.z) < r + .6)), b = L[Math.random() * L.length | 0]; if (!b) return; this.lastLone = b; this.ringOne(this.sunk.indexOf(b), r, warn); }
+  loneBell(r, warn, free) { const L = this.sunk.filter(b => b !== this.lastLone && b.s > .7 && !this.lone.some(q => q.b === b) && !(free && Math.hypot(free.x - b.x, free.z - b.z) < r + .6)), b = L[Math.random() * L.length | 0]; if (!b) return; this.lastLone = b; this.ringOne(this.sunk.indexOf(b), r, warn); }
   ringOne(i, r, warn) { const b = this.sunk[i]; sfx.wallBell(b.p, .45); this.ripple(b.x, b.z, .9); this.lone.push({ b, x: b.x, z: b.z, r, t: 0, land: warn, k: 0, a: 0, alone: true }); }
   resonate(h, hit) {
     for (const q of [...this.rings, ...this.lone]) { const was = q.t; q.t += h; if (was <= 0 && q.t > 0 && !q.off) { q.b.amp = Math.max(q.b.amp, .22); q.b.t = 0; } q.k = Math.min(1, Math.max(0, q.t / q.land)); q.a = q.off || q.done ? q.a - h * 4 : q.t > 0 ? Math.min(1, q.t * 6) : 0; if (q.off || q.done || q.t < q.land) continue;
