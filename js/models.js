@@ -273,13 +273,13 @@ export function makeArena(scene) {
     if (R() < .7) for (let k = 0; k < 3; k++) add(scene, new T.DodecahedronGeometry(R(.15, .45), 0), PILLAR === 'old' ? stone : stoneMats().rock, Math.cos(a + R(-.12, .12)) * (RAD + R(.8, 1.6)), .1, Math.sin(a + R(-.12, .12)) * (RAD + R(.8, 1.6)), R(3), R(3)); }
   // giant ribcages, bone piles
   const bone = std(0xcfc4a8, { roughness: .8 });
-  [[.7, 24, 1.5], [2.9, 26, 1.95], [4.9, 23.5, 1.25]].forEach(([a, r, s], i) => { const m = makeRibcage(R, s, i < 2); m.position.set(Math.cos(a) * r, -.12, Math.sin(a) * r); m.rotation.set(0, -a + Math.PI / 2 + (i - 1) * .16, .03); scene.add(m); });
+  [[.7, 24, 1.5], [2.9, 26, 1.95], [4.9, 23.5, 1.25]].forEach(([a, r, s], i) => { const m = makeRibcage(R, s, i < 2); m.position.set(Math.cos(a) * r, -.12, Math.sin(a) * r); m.rotation.set(0, -a + Math.PI / 2 + (i - 1) * .16, .03); m.name = 'beast'; m.userData.size = s; scene.add(m); }); // yard.js may put others in their place
   const spots = [];
   for (let i = 0; i < 46; i++) { const a = R(6.28), r = R(RAD - .6, RAD + 1), l = R(.3, .72); spots.push([Math.cos(a) * r, Math.sin(a) * r, l, R(6.28)]); if (i % 5 === 0) { const s = makeSkull(i); s.position.set(Math.cos(a + .05) * r, .13, Math.sin(a + .05) * r); s.rotation.set(R(-.4, .4), R(6), R(-.5, .5)); s.scale.setScalar(1.7); scene.add(s); } }
-  scene.add(makeBoneLitter(R, spots));
+  const litter = makeBoneLitter(R, spots); litter.name = 'litter'; litter.userData.spots = spots; scene.add(litter);
   // dead trees
   const bark = swayTree(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
-  for (let i = 0; i < 13; i++) { const a = R(6.28), r = R(26, 44), t = makeTree(R, bark, r < 34); t.position.set(Math.cos(a) * r, -.03 + clamp((r - 24) / 30) * (Math.sin(Math.cos(a) * r * .13) * Math.cos(Math.sin(a) * r * .11) * 3 + 2.2) - .12, Math.sin(a) * r); t.rotation.y = R(6.28); t.scale.setScalar(R(.95, 1.35)); scene.add(t); }
+  for (let i = 0; i < 13; i++) { const a = R(6.28), r = R(26, 44), t = makeTree(R, bark, r < 34); t.position.set(Math.cos(a) * r, -.03 + clamp((r - 24) / 30) * (Math.sin(Math.cos(a) * r * .13) * Math.cos(Math.sin(a) * r * .11) * 3 + 2.2) - .12, Math.sin(a) * r); t.rotation.y = R(6.28); t.scale.setScalar(R(.95, 1.35)); t.name = 'tree'; scene.add(t); }
   // light
   const hemi = new T.HemisphereLight(0xdcdad6, 0x7a6a58, 2.05); scene.add(hemi);
   const sun = new T.DirectionalLight(0xffdfb5, 3.1); sun.position.set(-20, 17, 27); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const s = sun.shadow.camera; s.left = s.bottom = -19; s.right = s.top = 19; s.near = 5; s.far = 80; sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; scene.add(sun);

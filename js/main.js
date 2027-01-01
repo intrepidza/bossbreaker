@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { V, clamp, lerp, damp, wrap, rnd } from './rig.js';
-import { makeArena, updateFur, RAD, PILLARS } from './models.js';
+import { makeArena, updateFur, RAD, PILLARS } from './models.js'; import { dressYard } from './yard.js';
 import { FX } from './fx.js';
 import { Player, BRACE, LUNGE } from './player.js';
 import { Boss, BC, MOVES } from './boss.js';
@@ -36,7 +36,7 @@ const opt = { sens: store.get('sens', 1), vol: store.get('vol', .7), music: stor
 let renderer;
 try { renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch (e) { $('err').hidden = false; throw e; }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-const scene = new T.Scene(), cam = new T.PerspectiveCamera(56, 1, .1, 260); const arena = makeArena(scene);
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(56, 1, .1, 260); const arena = makeArena(scene); dressYard(scene, arena);
 const yard = scene.children.filter(o => !o.isLight), own = f => { const n = scene.children.length, r = f(); yard.push(...scene.children.slice(n)); return r; }; // everything that belongs to Skarn's ring, so it can be put away for another arena
 
 // ---------- input ----------
