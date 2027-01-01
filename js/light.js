@@ -7,10 +7,11 @@ export const LIGHT = (typeof location !== 'undefined' && new URLSearchParams(loc
 // rim: strength of the edge (none for Skarn: he stands out in daylight, and every hair of his fur would count as an edge; little for Orrun: js/majesty.js gives him a cold edge of his own); shine: how strongly metal reflects; glow: how much light spills, gain: how much more of it from small bright things than from warnings on the floor, from: how bright a thing must be to spill any, pale: how much of that colourless things keep
 const LOOK = {
   yard: { rim: 0, shine: .55, glow: 1.3, gain: 2, from: .88, pale: .03, tint: [.62, .74, 1] },
-  crypt: { rim: .4, shine: 1.1, glow: 1.7, gain: 2.6, from: .7, pale: .2, tint: [.55, .72, .95] },
+  crypt: { rim: .4, shine: 1.1, glow: 1.7, gain: 1.75, from: .7, pale: .2, tint: [.55, .72, .95] },
   hall: { rim: .3, shine: 1.1, glow: 1.7, gain: 2.6, from: .7, pale: .2, tint: [.62, .74, .95] },
 };
 const SIDE = 128; // size of each side of the picture that metal reflects
+const HIM = 1; // the mark the knight leaves wherever he can be seen
 const WARN = 5; // the layer the orange and red warnings are also put on, so they can be given a glow of their own
 
 const GLOW = LIGHT === 'new' && !matchMedia('(pointer: coarse)').matches; // phones and tablets do without the glow
@@ -62,6 +63,7 @@ export class Light {
   }
   gather() { // whatever has come into being since the last look: armour changes, new ghosts, broken pieces
     const S = new Set(); this.scene.traverse(o => { for (const m of [o.material ?? []].flat()) { this.sheer(m); if (o.isMesh && m.isMeshStandardMaterial && m.metalness > .3) S.add(m); } }); this.metals = [...S];
+    for (const o of [this.g.player.rig.root, this.g.player.cape?.mesh, this.g.player.sword, this.g.player.axe]) o?.traverse(q => { for (const m of q.isMesh ? [q.material].flat() : []) if (GLOW && !m.stencilWrite) Object.assign(m, { stencilWrite: true, stencilRef: HIM, stencilZPass: T.ReplaceStencilOp }); });
     for (const o of [this.g.boss.rig.root, this.g.boss.cape?.mesh, this.g.boss.cape?.trim]) if (o) this.rim(o);
   }
   before() {
@@ -79,8 +81,10 @@ export class Light {
     this.pick = mk('uniform sampler2D t; uniform vec2 px; uniform float from,pale,gain; vec3 b(vec2 o){ vec4 q=texture2D(t,u+o*px); vec3 c=q.rgb; float own=smoothstep(.02,.5,q.a); float h=max(c.r,max(c.g,c.b)), l=min(c.r,min(c.g,c.b)); float cold=smoothstep(.06,.18,(min(c.g,c.b)-c.r)/max(h,.01)); /* ghosts, lightning and his eyes are cold and not very bright, so they count sooner */ return own*c*mix(vec3(1.,.84,.7),vec3(1.),cold)*gain*max(smoothstep(from,1.,h)*mix(pale,1.,smoothstep(.15,.6,(h-l)/max(h,.01))),cold*.85*smoothstep(.15,.42,h)); } void main(){ vec3 p=b(vec2(-1.,-1.)), q=b(vec2(1.,-1.)), r=b(vec2(-1.,1.)), s=b(vec2(1.,1.)); gl_FragColor=vec4(mix((p+q+r+s)*.25,max(max(p,q),max(r,s)),.8),1.); /* a candle flame is only a few dots wide: keep its brightest */ }', { t: v(null), px: v(new T.Vector2()), from: v(.8), pale: v(.3), gain: v(1) });
     this.blur = mk('uniform sampler2D t; uniform vec2 d; uniform float sq; vec3 s(float k){ vec3 c=texture2D(t,u+d*k).rgb; return mix(c,c*c,sq); } /* squared once, so colours stay deep (orange does not drift to yellow) and the rim of a warning outshines its filling */ void main(){ vec3 c=s(0.)*.227+(s(1.385)+s(-1.385))*.316+(s(3.231)+s(-3.231))*.0703; gl_FragColor=vec4(c,1.); }', { t: v(null), d: v(new T.Vector2()), sq: v(0) });
     this.lay = mk('uniform sampler2D a,b,c; uniform float k; void main(){ vec3 g=texture2D(a,u).rgb*.55+texture2D(b,u).rgb*.75+texture2D(c,u).rgb*.9; float m=max(g.r,max(g.g,g.b)); /* dimmed as a whole, never colour by colour: red has to stay red */ gl_FragColor=vec4(g*(1.-exp(-m*k))/max(m,1e-4),0.); }', { a: v(null), b: v(null), c: v(null), k: v(1) }, { transparent: true, blending: T.CustomBlending, blendSrc: T.OneMinusDstColorFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor });
+    // warnings are drawn without knowing what stands in front of them: keep only what can be seen of them in the finished picture
+    this.seen = mk('uniform sampler2D w,t; uniform vec2 px; void main(){ float a=(texture2D(t,u+px*vec2(-1.,-1.)).a+texture2D(t,u+px*vec2(1.,-1.)).a+texture2D(t,u+px*vec2(-1.,1.)).a+texture2D(t,u+px).a)*.25; gl_FragColor=texture2D(w,u)*smoothstep(.02,.1,a); }', { w: v(null), t: v(null), px: v(new T.Vector2()) }, { transparent: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor });
     this.fill = mk('void main(){ gl_FragColor=vec4(0.,0.,0.,1.); }', {}, { transparent: true, blending: T.CustomBlending, blendSrc: T.ZeroFactor, blendDst: T.OneFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.ZeroFactor });
-    this.quad = new T.Mesh(new T.PlaneGeometry(2, 2), this.pick); this.quad.frustumCulled = false; this.flat = new T.Scene(); this.flat.add(this.quad); this.still = new T.Camera(); this.size = new T.Vector2(); this.zero = new T.Vector2();
+    this.quad = new T.Mesh(new T.PlaneGeometry(2, 2), this.pick); this.quad.frustumCulled = false; this.flat = new T.Scene(); this.flat.add(this.quad); this.still = new T.Camera(); this.size = new T.Vector2(); this.zero = new T.Vector2(); this.ink = new T.Color();
     this.rts = [0, 1, 2].map(() => [0, 1].map(() => new T.WebGLRenderTarget(8, 8, { type: T.HalfFloatType, depthBuffer: false })));
   }
   warnings() { const { g } = this, B = g.boss; let n = 0; for (const m of [...g.fx.decals.map(d => d.m), B.marks?.mesh, B.crypt?.marks.mesh, B.falls?.marks.mesh, B.drowned_?.marks.mesh, B.wheel, B.lane, B.joust?.lane, ...(B.march?.lanes || []).map(L => L.lane)]) if (m?.isMesh && m.visible) { m.layers.enable(WARN); n++; } return n; }
@@ -91,8 +95,10 @@ export class Light {
     const pass = (m, to) => { quad.material = m; r.setRenderTarget(to); r.render(this.flat, this.still); };
     r.copyFramebufferToTexture(this.zero, this.shot); r.autoClear = false; r.shadowMap.autoUpdate = false;
     const P = this.pick.uniforms; P.t.value = this.shot; P.px.value.set(1 / size.x, 1 / size.y); P.from.value = L.from; P.pale.value = L.pale; P.gain.value = L.gain; pass(this.pick, this.rts[0][0]);
-    if (this.warnings()) { const was = cam.layers.mask; cam.layers.set(WARN); r.setRenderTarget(this.rts[0][0]); r.render(scene, cam); cam.layers.mask = was; }
+    if (this.warnings()) { const was = cam.layers.mask; cam.layers.set(WARN); const S = this.seen.uniforms; r.getClearColor(this.ink); const ca = r.getClearAlpha(); r.setClearColor(0, 0); r.setRenderTarget(this.rts[0][1]); r.clear(); const back = scene.background; scene.background = null; /* or it is painted over everything that glows */ r.render(scene, cam); scene.background = back; r.setClearColor(this.ink, ca); cam.layers.mask = was; S.w.value = this.rts[0][1].texture; S.t.value = this.shot; S.px.value.set(1 / size.x, 1 / size.y); pass(this.seen, this.rts[0][0]); }
     this.rts.forEach(([a, b], i) => { const B = this.blur.uniforms, from = i ? this.rts[i - 1][0] : a; B.sq.value = i ? 0 : 1; B.t.value = from.texture; B.d.value.set(1 / from.width, 0); pass(this.blur, b); B.sq.value = 0; B.t.value = b.texture; B.d.value.set(0, 1 / b.height); pass(this.blur, a); });
-    const U = this.lay.uniforms; U.a.value = this.rts[0][0].texture; U.b.value = this.rts[1][0].texture; U.c.value = this.rts[2][0].texture; U.k.value = L.glow * (this.g.cut ? .5 : 1); /* the death scenes are full of light already */ pass(this.lay, null); pass(this.fill, null); r.autoClear = auto; r.shadowMap.autoUpdate = sh;
+    const U = this.lay.uniforms; U.a.value = this.rts[0][0].texture; U.b.value = this.rts[1][0].texture; U.c.value = this.rts[2][0].texture; const k = L.glow * (this.g.cut ? .5 : 1); /* the death scenes are full of light already */ this.lay.stencilWrite = true; this.lay.stencilRef = HIM; this.lay.stencilWriteMask = 0;
+    // light from behind the knight must not lie over him as if he were glass: he gets only a little of it. In the opening shot he gets it all, for his own eyes light his helmet
+    for (const [f, part] of [[T.NotEqualStencilFunc, 1], [T.EqualStencilFunc, this.g.mode === 'intro' ? 1 : .15]]) { this.lay.stencilFunc = f; U.k.value = k * part; pass(this.lay, null); } pass(this.fill, null); r.autoClear = auto; r.shadowMap.autoUpdate = sh;
   }
 }
