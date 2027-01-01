@@ -48,6 +48,6 @@ export const REELS = {
 };
 // Replays come from strangers too: numbers of these calls no fight could have used are pulled back in (tape.js, fair). [least, most] for each number, in order
 export const BOUNDS = {
-  'crypt.ripple': [[-30, 30], [-30, 30], [0, 2]], 'crypt.ringAll': [[0, 99], [0, 3], [-1, 1]], 'crypt.ringOne': [[0, 99], [1, 15], [.2, 6]], 'falls.drop': [[-16, 16], [-16, 16], [.2, 4], [0, 7], [-.3, .3]], 'drowned.open': [[-20, 20], [-20, 20], [0, 3]],
+  'crypt.ripple': [[-30, 30], [-30, 30], [0, 2]], 'crypt.ringAll': [[0, 99], [0, 3], [-1, 1], [8, 16]], 'crypt.ringOne': [[0, 99], [1, 15], [.2, 6]], 'falls.drop': [[-16, 16], [-16, 16], [.2, 4], [0, 7], [-.3, .3]], 'drowned.open': [[-20, 20], [-20, 20], [0, 3]],
   'court.rise': [[.01, 20]], 'march.send': [[-20, 20], [-20, 20], [-7, 7], [0, 2]], 'joust.ride': [[-30, 30], [-30, 30], [-10, 10]], 'shades.gather': [null, [0, 1], [0, .02]], 'echo.launch': [null, [.5, 3]], 'orrun.say': [null, [0, 1]],
 };
