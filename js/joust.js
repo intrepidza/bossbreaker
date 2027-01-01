@@ -4,6 +4,7 @@ import { V, rnd, clamp, lerp, smooth, wrap } from './rig.js';
 import { Sheet } from './mouth.js';
 import { NOISE } from './shades.js';
 import { sfx } from './audio.js';
+import { mount } from './champion.js';
 
 export const JOUST = { rear: 1.05, lock: 1.3, go: 1.5, v: 21, turn: 1.25, blind: 4.4, dmg: 26, far: 17, near: 9, size: 1.14, first: 11, every: [15, 22] }; // seconds until he has reared, his line is set, and he goes; metres a second; how fast he can steer, and how close he is when he no longer can; first, every: seconds into the second stage, and between charges
 const TAU = Math.PI * 2, K = (light = 1, hot = 0, sway = 0) => new T.Color(light, hot, sway), S_ = JOUST.size, TIP = 3.7 * S_, a = V();
@@ -46,6 +47,7 @@ export class Joust {
     this.legs = [[.16, .52, 0, 0], [-.16, .52, .5, 0], [.17, -.56, 3.0, 1], [-.17, -.56, 3.55, 1]].map(([x, z, o, back]) => { const up = G(), low = G(); up.position.set(x, 1.14, z); low.position.set(0, -.54, back ? -.05 : 0); up.add(low); put(up, thigh(back)); put(low, shin()); body.add(up); return { up, low, o, back }; });
     // the line he will ride
     const L = this.L = { value: 10 }; this.lane = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { ...u, L, set: this.set = { value: 0 }, a: this.a = { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v=vec2(position.x*2.,position.z+.5); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 v; uniform float t,L,set,a; void main(){ float x=abs(v.x), z=v.y*L, e=smoothstep(.84,.93,x)*smoothstep(1.,.97,x), w=smoothstep(.16,.02,abs(fract((z-(1.-x)*1.3)*.4-t*(1.+set*2.))-.5)-.08)*(1.-smoothstep(.7,.86,x)); float al=(e*.9+w*(.22+.5*set)+.09+.16*set)*a*smoothstep(0.,1.2,z)*smoothstep(L,L-1.5,z); if(al<.01)discard; gl_FragColor=vec4(mix(vec3(.85,.04,.03),vec3(1.,.42,.28),e*.4+w*.4*set),al); }' })); this.lane.renderOrder = 1; this.lane.visible = false; g.scene.add(this.lane);
+    mount(this); // his looks since the Blender pictures (champion.js)
   }
   still() { this.on = false; this.t = 0; this.root.visible = this.lane.visible = false; }
   end() { if (this.on && !this.going) this.going = this.t; } // he fades where he is
@@ -72,6 +74,7 @@ export class Joust {
     this.root.visible = this.lane.visible = this.on; if (!this.on) return; const t = this.t, J = JOUST, u = this.u, G = this.going ? clamp(1 - (t - this.going) / .55) : 1; u.t.value += dt; u.show.value = Math.min(clamp(t / .7), G); u.hot.value = smooth(clamp((t - .75) / .4)); u.run.value = clamp(this.v / J.v); this.root.position.copy(this.o); this.root.rotation.y = this.yaw;
     const up = smooth(clamp((t - .1) / .4)) * (1 - smooth(clamp((t - J.rear + .1) / .35))), w = this.ran / 3.5 * TAU, run = clamp(this.v / 9), B = this.body; B.rotation.x = -.62 * up + .075 * run * Math.sin(w + 1); B.position.y = .42 * up * .6 + .09 * run * Math.max(0, Math.sin(w + .4)); B.position.z = -.3 * up; this.man.rotation.x = .3 * up + .16 * run + .04 * run * Math.sin(w + 2.2); this.man.position.set(0, -.02 * run - .3 * .3 * up, .1 * run - .45 * up * .3); this.lance.rotation.x = lerp(-1.05, -.13 * run + .02, smooth(clamp((t - .7) / .55))); // lance upright, then couched
     for (const l of this.legs) { const q = w + l.o, stamp = Math.sin(t * 9 + l.o * 2); l.up.rotation.x = l.back ? .62 * up + run * (.12 - .82 * Math.sin(q)) : -up * (.95 + .25 * stamp) + run * (-.1 - .85 * Math.sin(q)); l.low.rotation.x = l.back ? -.15 * up + run * (.25 + .75 * Math.max(0, Math.cos(q + .3))) : up * (1.35 + .3 * stamp) + run * (.1 + 1.25 * Math.max(0, Math.cos(q + .2))); }
+    this.look?.pose(up);
     const len = Math.max(.1, this.room(this.o, this.d.x, this.d.z) - .3); this.L.value = len; this.set.value = smooth(clamp((t - J.lock) / .1)); this.a.value = clamp((t - .2) / .3) * G * (this.past ? 0 : 1); this.lane.scale.set(1.9, 1, len); this.lane.position.set(this.o.x + this.d.x * len / 2, .04, this.o.z + this.d.z * len / 2); this.lane.rotation.y = this.yaw;
   }
 }

@@ -14,7 +14,7 @@ const SIDE = 128; // size of each side of the picture that metal reflects
 const HIM = 1; // the mark the knight leaves wherever he can be seen
 const WARN = 5; // the layer the orange and red warnings are also put on, so they can be given a glow of their own
 
-const GLOW = LIGHT === 'new' && !matchMedia('(pointer: coarse)').matches; // phones and tablets do without the glow
+export const GLOW = LIGHT === 'new' && !matchMedia('(pointer: coarse)').matches; // phones and tablets do without the glow
 // Only what gives off light may glow: sunlit gold would look like an orange warning. So solid things write how much light they make themselves into the alpha of the picture, which nothing else uses; seal() fills it in again afterwards.
 if (GLOW) { const S = T.ShaderLib.physical; S.fragmentShader = S.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n#ifdef OPAQUE\ngl_FragColor.a=smoothstep(.25,.9,max(totalEmissiveRadiance.r,max(totalEmissiveRadiance.g,totalEmissiveRadiance.b)));\n#endif'); }
 
