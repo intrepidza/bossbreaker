@@ -26,6 +26,7 @@ import { Title } from './title.js';
 import { Cutscene } from './cutscene.js';
 import { Intro } from './intro.js';
 import { Touch } from './touch.js';
+import { Light } from './light.js';
 import { fastest, submit, cleanName, clock, net, TOP, replays, fetchReplay, keepReplay } from './leaderboard.js';
 
 const $ = id => document.getElementById(id), canvas = $('view');
@@ -269,15 +270,15 @@ function settle(s, dt) {
   g.dark = Math.max(0, (g.dark || 0) - dt * 2.2); renderer.toneMappingExposure = 1.05 * (1 - .5 * g.dark); hitboxes(); // sky dims for the strike, no white flash
 }
 function size() { const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, 1.75) * scale; renderer.setPixelRatio(r); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); title.size(w, h); g.fx.u.h.value = h * r / (2 * Math.tan(cam.fov * Math.PI / 360)); }
-let scale = 1, slowN = 0, last = performance.now(); addEventListener('resize', size); size(); show('title');
-function draw(dt) { if (g.mode === 'title') { renderer.toneMappingExposure = 1.05; renderer.render(title.scene, title.cam); subs.update(); return; } tape.view(cam) || camera(dt); tape.snap(cam); hud(dt); renderer.render(scene, cam); subs.update(); replay.frame(dt); }
+const light = new Light(g, renderer, scene, cam, arena); let scale = 1, slowN = 0, last = performance.now(); addEventListener('resize', size); size(); show('title');
+function draw(dt) { if (g.mode === 'title') { renderer.toneMappingExposure = 1.05; renderer.render(title.scene, title.cam); light.seal(); subs.update(); return; } tape.view(cam) || camera(dt); tape.snap(cam); hud(dt); light.before(); renderer.render(scene, cam); light.after(); subs.update(); replay.frame(dt); }
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now; if (g.manual) return;
-  slowN = raw > .024 && raw < .2 ? slowN + 1 : Math.max(0, slowN - 1); if (slowN > 90 && set && B.crypt?.sea.on) { B.crypt.sea.set(false); slowN = 0; } /* the plain water first */ else if (slowN > 90 && scale > .55) { scale -= .15; slowN = 0; size(); } // drop resolution before dropping frames
+  slowN = raw > .024 && raw < .2 ? slowN + 1 : Math.max(0, slowN - 1); if (slowN > 90 && set && B.crypt?.sea.on) { B.crypt.sea.set(false); slowN = 0; } /* the plain water first */ else if (slowN > 90 && light.glow) { light.glow = false; slowN = 0; } /* then the glow */ else if (slowN > 90 && scale > .55) { scale -= .15; slowN = 0; size(); } // drop resolution before dropping frames
   advance(dt); draw(dt);
 }
 // compile effect shaders now, so the first slam or lightning strike does not hitch
 { const o = V(0, -50, 0), f = () => o; g.fx.decal(f, 1, .01); g.fx.ring(0, 0, { r0: .1, R: .2, v: 1 }); g.fx.craters.add(0, 0, 1); g.fx.bolt(f, () => V(0, -51, 0), { t: .01 }); g.fx.drawBolt(g.fx.bolts[0], cam); renderer.compile(scene, cam); g.fx.clear(); g.mode = 'play'; camera(.016); renderer.render(scene, cam); g.fx.wash(); g.mode = 'title'; } // one hidden frame of the ring, so the first fight starts without a hitch
 requestAnimationFrame(frame); $('load').remove();
 wearHead(g, renderer); wearCoats(g, renderer); wakeDead(g, renderer); // last: see head.js, pack.js and spectres.js
-window.game = { title, replay, tape, g, P, get B() { return B; }, BC, face, start, advance, draw, view, opt, cam, renderer, scene, step };
+window.game = { light, title, replay, tape, g, P, get B() { return B; }, BC, face, start, advance, draw, view, opt, cam, renderer, scene, step };

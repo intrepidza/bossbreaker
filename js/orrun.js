@@ -32,6 +32,7 @@ import { Court, March } from './kings.js';
 import { Echo, ECHO } from './echo.js';
 import { Joust, JOUST } from './joust.js';
 import { sfx, speech } from './audio.js';
+import { enthrone } from './majesty.js';
 
 const TAU = Math.PI * 2, C = h => new T.Color(h), SIZE = 1.18, LONG = 1.5, BROAD = 1.25; // he stands one head taller than the knight, on the same skeleton, so the knight's poses fit him; his sword: longer and broader than it was first drawn
 const HUE = { steel: C(0x1d1d21), dark: C(0x0b0b0e), gold: C(0xe0ab48), goldLo: C(0x8a5f22), blood: C(0x3a0a08), gore: C(0x5a1410), bone: C(0xb8a67e), boneLo: C(0x5f4a2e), skin: C(0x857c69), skinLo: C(0x5c5548), bruise: C(0x503a44), ermine: C(0xbdb4a0), spot: C(0x1c1917), cloth: C(0x6a1a26), clothLo: C(0x2c0c12), mail: C(0x2b2b2f) };
@@ -214,7 +215,7 @@ function makeOrrun(scene) {
 const a = V(), b = V(), c3 = V(), pa = V(), pb = V(), pt = V(), AMBER = C(0xff8420), RED = C(0xff1208), COLD = new T.Color(2.2, 2.6, 3);
 const COL = { amber: AMBER, red: RED, blue: C(0x2f86ff) };
 export class Orrun extends Boss {
-  constructor(g, hall) { super(g, makeOrrun, 'Orrun, The King He Gnawed'); this.hall = hall; this.court = new Court(g); this.march = new March(g, hall.walls); this.joust = new Joust(g, hall.walls); this.echo = new Echo(g, this, this.bladeMesh); this.marks = new Circles(g.scene, 1, .03); this.shades = new Shades(g); this.wind = new Whirl(g, { wide: 1.27, tall: 1.12, floor: this.reach + .1, faint: .55 }); /* the knight's cyclone, cut to his sword; its dust stays inside the red circle */ this.rig.onStep = sp => sfx.plate(clamp(.3 + sp / 7)); }
+  constructor(g, hall) { super(g, makeOrrun, 'Orrun, The King He Gnawed'); this.hall = hall; enthrone(this, g); /* his looks since the Blender pictures (majesty.js) */ this.court = new Court(g); this.march = new March(g, hall.walls); this.joust = new Joust(g, hall.walls); this.echo = new Echo(g, this, this.bladeMesh); this.marks = new Circles(g.scene, 1, .03); this.shades = new Shades(g); this.wind = new Whirl(g, { wide: 1.27, tall: 1.12, floor: this.reach + .1, faint: .55 }); /* the knight's cyclone, cut to his sword; its dust stays inside the red circle */ this.rig.onStep = sp => sfx.plate(clamp(.3 + sp / 7)); }
   get short() { return 'Orrun'; } get clips() { return OC; } get moves() { return MOVES; } get crits() { return false; } get tall() { return -.08; } get aside() { return 2.1; } /* little bigger than the knight: the camera stands further to the side so he is not hidden */ get epitaph() { return 'The king is dead'; }
   // his line. In the opening shot he points as he says it; without one (reduced motion) he only says it. Returns how long it lasts, or nothing if the recording is not there
   say(name, k) { this.lineAt = this.t; return this.line = speech.say(name, k); }
