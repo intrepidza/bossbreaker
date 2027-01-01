@@ -132,6 +132,7 @@ const BANK = {
   die: { n: 4, at: .2, max: 2.4, db: -11, voice: 3 },
   // Mother Veyra's
   toll: { n: 4, only: [1, 2, 4], at: .5, max: 4.5, db: -13, ext: 'mp3' }, // 3 fights her music on every note, and 2 on all but F and C
+  wallToll: { n: 1, at: .06, max: 5, db: -11.15, top: 1.3, ext: 'mp3' }, // a distant church bell, for the bells along the wall (WALL)
   bellSlam: { n: 4, at: .3, max: 2.6, db: -11, ext: 'mp3' },
   bellCrash: { n: 4, at: .45, max: 1.5, db: -7, top: 1.5, ext: 'mp3' },
   hands: { n: 4, at: .2, max: 1.4, db: -15, ext: 'mp3' },
@@ -222,7 +223,8 @@ function wind() {
 }
 const metal = (p, d, base) => [1, 1.51, 2.32, 3.17, 4.61].forEach((m, i) => tone(i ? 'sine' : 'triangle', base * m * r(.98, 1.02), base * m * .99, p / (1 + i * .5), .002, d / (1 + i * .4)));
 // Mother Veyra's music is in D minor, and all her bells are tuned to it. A bell carries a minor third inside it, so only bells on D, G and A stay in the key.
-const D4 = 293.66, NOTES = [D4 / 2, 196, 220, D4, 392, 440, D4 * 2], SMALL = NOTES.slice(0, 3), BURST = NOTES.slice(3, 6), CAST = { 1: 267.4, 2: 257.3, 4: 294 }; // CAST: the note each recorded toll was struck at
+const D4 = 293.66, NOTES = [D4 / 2, 196, 220, D4, 392, 440, D4 * 2], SMALL = NOTES.slice(0, 3), BURST = NOTES.slice(3, 6), CAST = { 1: 267.4, 2: 257.3, 4: 294, wall: 467 }; // CAST: the note each recorded toll was struck at, and wallToll
+const WALL = 'wall'; // the recorded bell along the wall: 'wall' is the distant church bell, null the same toll as her other bells
 const near = (hz, set = NOTES) => set.reduce((a, n) => Math.abs(Math.log2(n / hz)) < Math.abs(Math.log2(a / hz)) ? n : a);
 // The tune of the bells along the wall, heard so many times as the ring goes round. There is one red circle for each note (crypt.js). beat: seconds from note to note
 // Notes are named as here, with A4 at 440: Ableton calls that one A3. F, and the C her throw strikes, are played on recording 2, whose brighter third is the one they need to stay in the key
@@ -235,7 +237,7 @@ let song = TUNES.main; // the one the game plays
 let verse = 0; // how far the lone bells of her second stage have come through it
 let struck = 0; // bells that ring over and over take turns, instead of being picked at random
 function ring(hz, k, dur, no = 4) { // the recorded bell at exactly this note; false if it is not there
-  const q = BANK.toll.takes?.find(t => t.no === no) || BANK.toll.takes?.[0]; if (!ac || !q) return false; const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime, rate = hz / CAST[q.no], T = Math.min(dur, q.len / rate), fade = Math.min(1.2, T * .55), v = q.gain * k;
+  const far = no === 'wall' && BANK.wallToll.takes?.[0], q = far || BANK.toll.takes?.find(t => t.no === no) || BANK.toll.takes?.[0]; if (!ac || !q) return false; const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime, rate = hz / CAST[far ? 'wall' : q.no], T = Math.min(dur, q.len / rate), fade = Math.min(1.2, T * .55), v = q.gain * k;
   s.buffer = q.buf; s.playbackRate.value = rate; s.connect(g); g.connect(out); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .003); g.gain.setValueAtTime(v, t + T - fade); g.gain.linearRampToValueAtTime(0, t + T); s.start(t, q.from); s.stop(t + T + .02); return true;
 }
 const BELLS = .5; // every bell of Mother Veyra's, together: they drowned everything else at 1
@@ -270,7 +272,7 @@ export const sfx = {
   // one of the bells along the wall. p: its size, heard in the knock of the strike. n: its place in the ring, and so in the tune; 'struck': the one her throw hits, leading in; nothing: a lone bell, which takes the tune on by one note
   wallBell: (p, k, big, n) => {
     const { notes } = song; let note; if (n === 'struck') { note = 'C3'; verse = 2; } /* a note the tune never has, so it cannot repeat one; a lone bell still to land takes G, then D */ else if (n >= 0) { note = notes[n % notes.length]; big = true; k = .75; verse = 0; } else { note = notes[verse %= notes.length]; verse = (verse + 1) % notes.length; }
-    const hz = pitch(note), bright = 'CF'.includes(note[0]); big ? sfx.knell(p, k, hz, bright ? 2 : 4) : sfx.chime(p, k, hz, bright ? 1.2599 : 1.1892);
+    const hz = pitch(note), bright = 'CF'.includes(note[0]); big ? sfx.knell(p, k, hz, WALL || (bright ? 2 : 4)) : sfx.chime(p, k, hz, bright ? 1.2599 : 1.1892);
   },
   // a falling bell bursting: a hard crack, a bright broken clang, pieces scattering, water
   shatter: (p = 1, k = 1) => { k *= BELLS * .7; /* the loudest were being squashed, so halving them takes more */ const hz = near(345 * p, BURST); if (rec('bellCrash', .62 * k, p < .85 ? p * .92 : .95)) { // three layers: the crash, a real bell ringing as it breaks, and a cracked clang on the instant it lands, over a hard knock of stone
