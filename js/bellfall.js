@@ -21,12 +21,13 @@ export class Bellfall {
     for (let i = -9; i <= 9; i++) for (let j = -9; j <= 9; j++) { const x = ox + a.x * i + b.x * j, z = oz + a.z * i + b.z * j; if (Math.hypot(x, z) > FALL.edge || Math.hypot(x - her.x, z - her.z) < .9) continue; this.cells.push({ x, z, third: (((i - j + first) % 3) + 3) % 3 }); }
   }
   strike(n) { for (const c of this.cells || []) if (c.third === n) this.drop(c.x, c.z, FALL.warn + rnd(.14), rnd(6.28), rnd(-.14, .14)); }
-  drop(x, z, land, spin, tilt) { if (this.list.length < MAX) this.list.push({ x, z, t: 0, land, a: 0, spin, tilt }); }
+  drop(x, z, land, spin, tilt, lone = false) { if (this.list.length < MAX) this.list.push({ x, z, t: 0, land, a: 0, spin, tilt, lone }); } // lone: one by itself, in her second stage
+  get raining() { return this.list.some(q => !q.lone); }
   cancel() { for (const q of this.list) q.off = true; } // she was broken off: what has not fallen yet never will
   clear() { this.list = []; this.cells = null; for (const q of this.S) q.l = 0; this.draw(); }
   update(h, hit) {
-    let crash = 0; for (const q of this.list) { q.t += h; q.a = q.off ? q.a - h * 5 : Math.min(1, q.t * 6); if (!q.off && q.t >= q.land) { q.gone = true; crash++; this.burst(q.x, q.z); hit(q.x, q.z, FALL.r); } } this.list = this.list.filter(q => !q.gone && q.a > 0);
-    if (crash) { const g = this.g; g.shake(.3 + Math.min(.35, crash * .06)); sfx.shatter(rnd(.85, 1.2), Math.min(1, .55 + crash * .1)); }
+    let crash = 0, lone = 0; for (const q of this.list) { q.t += h; q.a = q.off ? q.a - h * 5 : Math.min(1, q.t * 6); if (!q.off && q.t >= q.land) { q.gone = true; q.lone ? lone++ : crash++; this.burst(q.x, q.z); hit(q.x, q.z, FALL.r, q.lone); } } this.list = this.list.filter(q => !q.gone && q.a > 0);
+    if (crash) { const g = this.g; g.shake(.3 + Math.min(.35, crash * .06)); sfx.shatter(rnd(.85, 1.2), Math.min(1, .55 + crash * .1)); } else if (lone) { this.g.shake(.08); sfx.shatter(rnd(.85, 1.2), .38); /* one a second: quieter, or it drowns the rest */ }
     for (const s of this.S) if (s.l > 0) { s.l -= h; const deep = s.p.y < WATER; s.v.y -= (deep ? 3 : 17) * h; if (deep) s.v.multiplyScalar(Math.exp(-6 * h)); s.p.addScaledVector(s.v, h); s.r.x += s.w.x * h * (deep ? .3 : 1); s.r.z += s.w.z * h * (deep ? .3 : 1); if (s.p.y < .03) { s.p.y = .03; s.v.set(0, 0, 0); s.w.set(0, 0, 0); } }
   }
   burst(x, z) {

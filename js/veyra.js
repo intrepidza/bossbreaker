@@ -6,7 +6,7 @@
 // If it strikes one of the bells along the wall, they all answer, one after another round the room, each with its own red circle (get off the wall).
 // Stand at her skirts too long and she stoops and puts her fingers in the water: the drowned come up all round her, then under your feet, again and again (keep moving).
 // A great bell hangs from the roof on a chain. She can call it down over herself: whatever is struck then comes back on the one who struck it (one high clear note, hands off).
-// At half health she swells to half her size again, stops resting between attacks, every two seconds some bell along the wall goes off by itself, and the drowned keep reaching for you in runs with short rests between.
+// At half health she swells to half her size again, stops resting between attacks, every two seconds some bell along the wall goes off by itself, every second one falls from the roof, and the drowned keep reaching for you in runs with short rests between.
 // Her fight so far: body, walk, seven attacks, second stage. Shared rules (damage, stagger, shock) come from Boss.
 import * as T from 'three';
 import { V, I, NC, Rig, pose, makeClip, sample, clamp, lerp, damp, smooth, wrap, turn, segDist, rnd } from './rig.js';
@@ -15,7 +15,7 @@ import { Sheet, no, mix } from './mouth.js';
 import { Stains } from './blood.js';
 import { sfx } from './audio.js';
 import { WATER } from './crypt.js';
-import { Bellfall } from './bellfall.js';
+import { Bellfall, FALL } from './bellfall.js';
 import { Drowned } from './drowned.js';
 import { dress, lay, chest, tear, deep } from './veyrawear.js';
 import { BELL, oldBell, oldBronze } from './bells.js';
@@ -55,11 +55,11 @@ const L = { // the attacks, told in tolls
   die: { name: 'Falls', dur: 99, keys: [[0, { _: 1 }], [.2, { hp: -.2, cp: -.4, np: -.5, ...arms(-1.4, 3.1, .3, 1.4, 3.1, .3) }], [1.1, { hy: -1.1, hp: .5, cp: .45, np: .5, ...arms(-.6, .5, .9, .6, .5, .9) }], [1.9, { hy: -1.15, hp: .8, cp: .7 }], [2.9, { hy: -1.5, hp: 1.3, cp: .6, np: .2, ...arms(-.8, .2, 1.8, .7, .2, 1.9) }]] },
 };
 const VC = Object.fromEntries(Object.entries(L).map(([k, d]) => [k, makeClip(REST, d)])), MOVES = ['sweep', 'drop', 'gyre', 'rain', 'cast', 'hands', 'swell', 'shroud'];
-// second stage: share of health it starts at, how much bigger she is, seconds nothing can hurt her as it starts; rush: how fast her recoveries run, clock: how fast her great attacks come round again; every: seconds between lone bells, their radius and warning
+// second stage: share of health it starts at, how much bigger she is, seconds nothing can hurt her as it starts; rush: how fast her recoveries run, clock: how fast her great attacks come round again; every: seconds between lone bells, their radius and warning; fall: seconds between the bells that drop from the roof one at a time, how far from him at most, how far apart their middles stay (so there is always room between two circles), and what one does to him
 const LAST = .35; // below this much health she no longer calls the bell. With its wave and the hands after it, it kept her out of reach for up to ten seconds: too long for someone about to finish her
 const SURGE = { r0: 2.1, R: 13, v: 8, h: 1.05, dmg: 16, kind: 'heavy' }; // the wave the great bell throws out. It starts under the rim, so standing against the bell is no escape
 const REFLECT = 60, GREAT = 5.4, HANG = 11.9, SITS = GREAT * .9, WIDTH = GREAT * .485; // size of the great bell; height of its crown when it hangs, and when it stands on the floor; its radius at the mouth
-export const STAGE2 = { at: .5, size: 1.5, guard: 1, rush: 1.9, clock: 1.6, every: 2, r: 7.5, warn: 1.9, hands: { run: [3, 4], gap: .85, rest: [2.4, 3.4] } }; // hands: patches in a run, seconds between them, seconds of rest between runs
+export const STAGE2 = { at: .5, size: 1.5, guard: 1, rush: 1.9, clock: 1.6, every: 2, r: 7.5, warn: 1.9, fall: { every: 1, near: 7, apart: 3.9, dmg: 28 }, hands: { run: [3, 4], gap: .85, rest: [2.4, 3.4] } }; // hands: patches in a run, seconds between them, seconds of rest between runs
 const SPENT = { sweep: 1.8, drop: 3.0, gyre: 7.6, cast: 1.85, rain: 3.5, hands: 3.5, shroud: 4.2 }; // from here on each attack is only recovery: the part that gets shorter, never the warning
 
 // ---------- body ----------
@@ -151,7 +151,7 @@ export class Veyra extends Boss {
   show(on) { this.here = on; this.shell.visible = this.hoist.visible = on; for (const o of this.bits || []) this.g.scene.remove(o); this.broken = false; this.falls.show(on); this.drowned.show(on); this.lane.visible = false; this.wheel.visible = false; for (const o of [this.rig.root, this.chain, this.weight, ...this.trails.map(t => t.m)]) o.visible = on; if (!on) this.ablaze.fire.visible = false; }
   leave() { this.reset(); }
   reset() {
-    this.hp = this.hpMax = 1400; Object.assign(this, { posture: 0, postT: 0, phase: 1, state: 'stalk', clip: null, t: 0, wait: 2, last: '', queue: [], air: null, riposted: false, shock: 0, arcT: 0, bleed: 0, burn: 0, burnT: 0, bleedT: 0, guard: 0, due: false, feed: 0, surge: 0, eyeFlash: 0, eyeRed: 0, rate: 1, pace: 0, heat: 0, heatRed: 0, lastHot: 0, fell: false, crowed: false, crowT: 0, spot: null, dec: null, wheelT: 12, rainT: 24, handsT: 6, near: 0, grown: 0, loneT: 1.2, reachT: 0, reachN: 0, shroudT: 15, cover: 0, rung: 0, broken: false, charge: 0, omega: 0, gr: 0, laneA: 0, aim: 0, reach: 12, centred: false }); this.wheel.visible = false; this.wheel.material.uniforms.a.value = 0; this.flare.value = 0; this.falls_?.clear(); this.drowned_?.clear(); this.crypt?.quiet();
+    this.hp = this.hpMax = 1400; Object.assign(this, { posture: 0, postT: 0, phase: 1, state: 'stalk', clip: null, t: 0, wait: 2, last: '', queue: [], air: null, riposted: false, shock: 0, arcT: 0, bleed: 0, burn: 0, burnT: 0, bleedT: 0, guard: 0, due: false, feed: 0, surge: 0, eyeFlash: 0, eyeRed: 0, rate: 1, pace: 0, heat: 0, heatRed: 0, lastHot: 0, fell: false, crowed: false, crowT: 0, spot: null, dec: null, wheelT: 12, rainT: 24, handsT: 6, near: 0, grown: 0, loneT: 1.2, fallT: STAGE2.fall.every, reachT: 0, reachN: 0, shroudT: 15, cover: 0, rung: 0, broken: false, charge: 0, omega: 0, gr: 0, laneA: 0, aim: 0, reach: 12, centred: false }); this.wheel.visible = false; this.wheel.material.uniforms.a.value = 0; this.flare.value = 0; this.falls_?.clear(); this.drowned_?.clear(); this.crypt?.quiet();
     this.pos.set(0, 0, 5.5); this.vel.set(0, 0, 0); this.push = V(); this.rig.yaw = Math.PI; this.rig.S = 1; this.rig.blend = 1; this.rig.resetFeet(); this.stains.clear(); this.rig.apply(REST, .001); this.swing = { x: 0, z: 0, vx: 0, vz: 0 }; this.swayV = V(); this.sway.value.set(0, 0, 0);
     if (this.head.parent !== this.rig.neck) this.rig.neck.add(this.head); this.head.position.set(0, .92, 0); this.head.rotation.set(0, 0, 0); this.head.scale.setScalar(1); /* it came off at her second-stage size */ this.loose = null;
     this.rig.root.updateMatrixWorld(true); this.palm[1].getWorldPosition(a); this.N = Array.from({ length: LINKS + 1 }, (_, i) => { const u = i / LINKS, p = V(a.x - u * 1.7, Math.max(FLOOR, a.y - u * LINKS * LINK * .7), a.z + u * 3.2); return { p, o: p.clone() }; }); this.goal = null; this.wv = V(); this.wq = new T.Quaternion(); for (let k = 0; k < 60; k++) this.drag(1 / 60);
@@ -183,7 +183,7 @@ export class Veyra extends Boss {
   get wide() { return 1 + (this.rig.S - 1) * .6; } // how much further she reaches, and how much bigger her bell lands, at this size
   // All damage goes through here: half health always brings on the change, whatever she is doing, and no single blow can skip it. True if it did.
   lose(d) { this.hp -= d; if (this.phase > 1 || this.tame || this.g.mode !== 'play' || this.hp > this.hpMax * STAGE2.at) return false; this.hp = Math.max(1, this.hp); this.due = true; this.guard = STAGE2.guard; this.cleanse(); return true; }
-  swell() { this.due = false; this.phase = 2; this.guard = STAGE2.guard; this.cleanse(); if (this.dec) this.dec.dead = true; this.spot = null; this.vel.set(0, 0, 0); this.push.set(0, 0, 0); this.falls.cancel(); this.crypt.hush(); this.drowned.cancel(); this.grown = 0; this.loneT = 4.4; this.reachT = 5; this.reachN = 0; this.wheelT = Math.max(this.wheelT, 9); this.rainT = Math.max(this.rainT, 5); this.act('swell', .12); this.g.note('Mother Veyra swells'); }
+  swell() { this.due = false; this.phase = 2; this.guard = STAGE2.guard; this.cleanse(); if (this.dec) this.dec.dead = true; this.spot = null; this.vel.set(0, 0, 0); this.push.set(0, 0, 0); this.falls.cancel(); this.crypt.hush(); this.drowned.cancel(); this.grown = 0; this.loneT = 4.4; this.fallT = STAGE2.fall.every; this.reachT = 5; this.reachN = 0; this.wheelT = Math.max(this.wheelT, 9); this.rainT = Math.max(this.rainT, 5); this.act('swell', .12); this.g.note('Mother Veyra swells'); }
   shrink() { this.phase = 1; this.grown = 0; this.rig.S = 1; this.crypt.hush(); this.g.note('Back to her first stage'); } // practice only
   addPosture(n) { if (this.state !== 'swell') super.addPosture(n); }
   ring(v) { this.swing.vx += (Math.random() - .5) * v; this.swing.vz += v * .8; }
@@ -192,22 +192,29 @@ export class Veyra extends Boss {
   kill() { const g = this.g; this.hp = 0; g.fx.clear(); if (this.dec) this.dec.dead = true; this.goal = null; this.vel.set(0, 0, 0); this.act('die', .1); sfx.knell(.7, 1); g.slow(.35, .9); if (g.mode === 'play') { g.onWin(); this.won = true; } else this.won = false; }
 
   update(h) {
-    const g = this.g, R = this.rig, P = g.player; this.shock -= h; this.guard -= h; if (this.due && this.alive) this.swell(); if (this.phase > 1) { this.grown += h; const u = clamp((this.grown - .95) / 1.45), n = 3; this.rig.S = lerp(1, STAGE2.size, clamp((Math.floor(u * n) + smooth((u * n % 1) * 2.2)) / n)); this.loneBells(h); this.reaching(h); }
+    const g = this.g, R = this.rig, P = g.player; this.shock -= h; this.guard -= h; if (this.due && this.alive) this.swell(); if (this.phase > 1) { this.grown += h; const u = clamp((this.grown - .95) / 1.45), n = 3; this.rig.S = lerp(1, STAGE2.size, clamp((Math.floor(u * n) + smooth((u * n % 1) * 2.2)) / n)); this.loneBells(h); this.roofBells(h); this.reaching(h); }
     if (g.mode === 'play' && g.active && !this.tame && !g.hold) { const q = h * (this.phase > 1 ? STAGE2.clock : 1); if (this.state !== 'gyre') this.wheelT -= q; if (this.state !== 'rain') this.rainT -= q; this.handsT -= q; this.shroudT -= q; this.near = this.dist() < 3.4 * this.wide ? this.near + h : Math.max(0, this.near - h * .7); } // her two great attacks come round by the clock, whatever else she is doing
     if (this.bleed > 0) { this.bleed -= h; if (this.alive && g.mode === 'play') { this.bleedT -= h; if (this.bleedT < 0) { this.bleedT = .05; R.hips.getWorldPosition(a); g.fx.drip(a.x + rnd(-.3, .3), a.y + rnd(0, .8), a.z + rnd(-.3, .3)); } this.sear(9 * h); } }
     if (this.postT > 0) this.postT -= h; else if (this.state !== 'stagger') this.posture = Math.max(0, this.posture - 5 * h);
     if (this.state === 'stalk') this.stalk(h); else this.play(h);
     this.push.multiplyScalar(Math.exp(-7 * h)); this.pos.addScaledVector(this.vel, h).addScaledVector(this.push, h * .55); const sp = this.vel.length(); R.feet(h, this.state === 'stalk' && sp > .2, this.vel);
     if (this.clip) sample(this.clip, this.t, this.target); else this.glide(h);
-    R.apply(this.target, h); this.chainStep(h); this.cloth(h); if (this.state === 'sweep') this.sweepHit(h); if (this.state === 'cast') this.castHit(); this.laneStep(h); this.wheelStep(h); if (this.state === 'stagger' || !this.alive) { this.falls.cancel(); this.crypt.hush(); this.drowned.cancel(); } this.drowned.update(h); this.coverStep(h); this.crypt.resonate(h, (x, z, r) => { if (Math.hypot(P.pos.x - x, P.pos.z - z) > r || g.mode !== 'play') return false; return P.take({ x, z, dmg: VC.cast.ring, kind: 'heavy', un: true }) !== 'miss'; }); this.falls.update(h, (x, z, r) => { if (Math.hypot(P.pos.x - x, P.pos.z - z) < r + .05 && P.pos.y < 2 && g.mode === 'play') P.take({ x, z, dmg: VC.rain.dmg, kind: 'heavy', un: true }); }); this.eyeFlash = Math.max(0, this.eyeFlash - h * 1.5);
+    R.apply(this.target, h); this.chainStep(h); this.cloth(h); if (this.state === 'sweep') this.sweepHit(h); if (this.state === 'cast') this.castHit(); this.laneStep(h); this.wheelStep(h); if (this.state === 'stagger' || !this.alive) { this.falls.cancel(); this.crypt.hush(); this.drowned.cancel(); } this.drowned.update(h); this.coverStep(h); this.crypt.resonate(h, (x, z, r) => { if (Math.hypot(P.pos.x - x, P.pos.z - z) > r || g.mode !== 'play') return false; return P.take({ x, z, dmg: VC.cast.ring, kind: 'heavy', un: true }) !== 'miss'; }); this.falls.update(h, (x, z, r, lone) => { if (Math.hypot(P.pos.x - x, P.pos.z - z) < r + .05 && P.pos.y < 2 && g.mode === 'play') P.take({ x, z, dmg: lone ? STAGE2.fall.dmg : VC.rain.dmg, kind: 'heavy', un: true }); }); this.eyeFlash = Math.max(0, this.eyeFlash - h * 1.5);
     const to = this.clip?.hot, on = to && this.t > to[1] && this.t < to[2]; if (on) this.heatRed = to[0] === 'red' ? 1 : 0; this.heat = damp(this.heat, on ? .62 : 0, on ? 5 : 3, h);
     if (this.loose) this.tumble(h);
   }
   // every two seconds one of the bells along the wall goes off by itself. Not while the wheel leaves only the wall to stand on, nor while the ring is going round; and during the falling bells it leaves him his gap
-  loneBells(h) { const g = this.g; if (!this.alive || g.mode !== 'play' || this.crypt.rings.length || ['gyre', 'stagger', 'swell'].includes(this.state)) return; if ((this.loneT -= h) > 0) return; this.loneT += STAGE2.every; this.crypt.loneBell(STAGE2.r, STAGE2.warn, this.falls.list.length ? g.player.pos : null); }
+  loneBells(h) { const g = this.g; if (!this.alive || g.mode !== 'play' || this.crypt.rings.length || ['gyre', 'stagger', 'swell'].includes(this.state)) return; if ((this.loneT -= h) > 0) return; this.loneT += STAGE2.every; this.crypt.loneBell(STAGE2.r, STAGE2.warn, this.falls.raining ? g.player.pos : null); }
+  // every second one bell drops from the roof, somewhere near him, with the same red circle and warning as the falling bells. While he has only one way to go (wheel, the ring going round) or is held, it falls on the far side of the crypt instead. None while bells are falling everywhere, or while she is down
+  roofBells(h) {
+    const g = this.g, P = g.player, F = STAGE2.fall; if (!this.alive || g.mode !== 'play' || this.falls.raining || ['rain', 'stagger', 'swell'].includes(this.state) || (this.fallT -= h) > 0) return; this.fallT += F.every;
+    const away = this.state === 'gyre' || this.crypt.rings.length > 0 || P.state === 'snared', clear = this.state === 'shroud' ? WIDTH + FALL.r : 1.2 * this.rig.S; let x = 0, z = 0;
+    for (let n = 0; n < 400; n++) { const a = away ? Math.atan2(-P.pos.x, -P.pos.z) + rnd(-1.1, 1.1) : rnd(TAU), r = away ? rnd(5, 10) : F.near * Math.sqrt(Math.random()); x = Math.sin(a) * r + (away ? 0 : P.pos.x); z = Math.cos(a) * r + (away ? 0 : P.pos.z); if (Math.hypot(x, z) < FALL.edge - 1 && Math.hypot(x - this.pos.x, z - this.pos.z) > clear && !this.falls.list.some(q => Math.hypot(q.x - x, q.z - z) < F.apart)) break; }
+    this.falls.drop(x, z, FALL.warn, rnd(TAU), rnd(-.14, .14), true);
+  }
   // and the drowned keep coming up under him, a few patches and then a rest, whatever else she does. Never when he has only one place to stand (wheel, falling bells, the ring going round), and he gets his rest after being held
   reaching(h) {
-    const g = this.g, P = g.player, H = STAGE2.hands; if (!this.alive || g.mode !== 'play') return; if (P.state === 'snared' || this.crypt.rings.length || this.falls.list.length || ['gyre', 'rain', 'hands', 'stagger', 'swell'].includes(this.state)) { this.reachN = 0; this.reachT = Math.max(this.reachT, P.state === 'snared' ? H.rest[0] : 1.2); return; }
+    const g = this.g, P = g.player, H = STAGE2.hands; if (!this.alive || g.mode !== 'play') return; if (P.state === 'snared' || this.crypt.rings.length || this.falls.raining || ['gyre', 'rain', 'hands', 'stagger', 'swell'].includes(this.state)) { this.reachN = 0; this.reachT = Math.max(this.reachT, P.state === 'snared' ? H.rest[0] : 1.2); return; }
     if (P.state === 'knock') { this.reachT = Math.max(this.reachT, .4); return; } /* let him get up */ if ((this.reachT -= h) > 0) return; if (this.reachN <= 0) { this.reachN = H.run[0] + (Math.random() * (H.run[1] - H.run[0] + 1) | 0); } this.drowned.open(P.pos.x + P.vel.x * .22, P.pos.z + P.vel.z * .22); this.reachT = --this.reachN > 0 ? H.gap : rnd(...H.rest);
   }
   // she does not hurry: a slow, lurching walk that never quite stops
