@@ -128,6 +128,11 @@ const TRIPLE = .35; // chance that a pounce leads into the triple slam
 const CRIT = .1, SHOCK = 1.25; // crit chance (double damage); damage multiplier while shocked
 
 const SHOUT = { roar: .88, howl: .6, enrage: .66, summon: .74, taunt: .44, triumph: .66 }; // when the big voices let go: he fills his lungs up to then and empties them after
+// his face follows the knight. turn: how far his head goes round from his chest, either way (radians, about 70 degrees); up, down: how far it tips; behind: with the knight this far round from straight ahead he starts to give up,
+// and by the second he looks ahead again. on: 0 is off. Only Skarn, and only his head
+export const GAZE = { on: 1, turn: 1.2, up: .5, down: .6, behind: [1.9, 2.6] };
+const AWAY = new Set(['spin', 'howl', 'roar', 'enrage', 'summon', 'taunt', 'triumph', 'daze', 'stagger', 'die', 'finale', 'skewer']); // moves where his head has something else to do
+
 const v1 = V(), v2 = V(), v3 = V(), pa = V(), pb = V(), pt = V();
 export class Boss {
   // what makes him Skarn rather than some other boss (veyra.js answers these differently)
@@ -139,9 +144,11 @@ export class Boss {
     this.g = g; this.name = name; Object.assign(this, make(g.scene)); this.trails = [new Trail(g.scene, 0xff8a3c, .16), new Trail(g.scene, 0xff8a3c, .16)];
     this.pos = this.rig.root.position; this.vel = V(); this.target = new Float32Array(NC); this.wounds = this.makeWounds(); this.ablaze = new Ablaze(g, this, .95, 3.1, .34); // thin, so his wind-ups still show
     this.rig.onStep = (sp, f) => { const v = clamp(.35 + sp / 6, 0, 1); sfx.bigStep(v); g.fx.dust(f.pos.x, f.pos.z, 3, 1, .35, .28); if (sp > 3) g.shake(.08); };
+    if (make === makeGnoll) this.rig.gaze = (p, h) => this.watch(p, h);
     this.reset();
   }
   reset() {
+    this.look = { y: 0, p: 0, vy: 0, vp: 0 }; this.gz = { y: 0, p: 0 };
     for (const m of this.furMats) m.emissive.setHex(0xff3010); for (const m of this.claws) m.emissive.setHex(0xff5a0a);
     this.doll?.dispose(); this.doll = null; this.blow = null;
     this.hp = this.hpMax = 1250; this.posture = 0; this.postT = 0; this.phase = 1; this.pos.set(0, 0, 5); this.vel.set(0, 0, 0); this.rig.yaw = Math.PI; this.state = 'stalk'; this.clip = null; this.t = 0; this.wait = 1.6; this.last = ''; this.queue = []; this.strafe = 1; this.strafeT = 0; this.air = null; this.riposted = false; this.speed = 0;
@@ -232,10 +239,23 @@ export class Boss {
     const q = (this.rig.lung - deep / 2) * this.airW; p[I.cp] -= q * .22; p[I.hp] += q * .04; p[I.np] += q * .07; p[I.hy] += q * .07; p[I.ry] += q * .14; p[I.ly] += q * .14; if (u > .44) p[I.jw] += Math.sin(clamp((u - .44) / .5) * Math.PI) * (.06 + .2 * need) * this.airW; // out through the mouth
     if (!limp && !at && u > .46 && u < .78 && Math.random() < h * (14 + 40 * need) * this.airW) { const y = this.rig.yaw + rnd(-.25, .25), Z = this.rig.S, v = rnd(.7, 1.5) * Z; this.mouth.getWorldPosition(v1); this.g.fx.p(v1.x, v1.y, v1.z, Math.sin(y) * v + this.vel.x, rnd(-.25, .15), Math.cos(y) * v + this.vel.z, { l: rnd(.4, .75), s: .1 * Z, s1: rnd(.35, .6) * Z, c: [.86, .8, .72], a: .1 + .12 * need, d: 2.2 }); }
   }
+  // how far his head is turned from where the pose has it, so that he looks at the knight. p: the pose as it is right now
+  watch(p, h) {
+    const L = this.look, out = this.gz, g = this.g, P = g.player, G = GAZE, c = this.clip, t = this.t; if (!P?.rig || g.cut?.placed) { L.y = L.p = L.vy = L.vp = out.y = out.p = 0; return out; }
+    const chest = p[I.hw] + p[I.cw]; let y = 0, q = 0, k = 1;
+    if (G.on && !AWAY.has(this.state)) {
+      v1.setFromMatrixPosition(P.rig.neck.matrixWorld); v2.setFromMatrixPosition(this.rig.neck.matrixWorld); const dx = v1.x - v2.x, dz = v1.z - v2.z, d = Math.hypot(dx, dz), to = wrap(Math.atan2(dx, dz) - this.rig.yaw);
+      const w = (1 - smooth((Math.abs(to) - G.behind[0]) / (G.behind[1] - G.behind[0]))) * smooth((d - .25) / .6);
+      y = clamp(to, chest - G.turn, chest + G.turn) * w; if (this.state !== 'laugh') q = (clamp(Math.atan2(v2.y - v1.y, d), -G.up, G.down) - p[I.np]) * w * (c ? .4 : .7); // mostly the move's own nod while he attacks: it is part of the warning
+    }
+    L.vy += (120 * (y - L.y) - 21 * L.vy) * h; L.vp += (120 * (q - L.p) - 21 * L.vp) * h; L.y += L.vy * h; L.p += L.vp * h; // a heavy head: a little behind a quick knight
+    for (const H of c?.hits || []) if (H.part === 'head') k = Math.min(k, Math.max(1 - smooth((t - H.t[0] + .3) / .26), smooth((t - H.t[1] - .06) / .35))); // he bites where his body points, as drawn: whoever stepped aside in time stays out of his teeth
+    out.y = clamp(p[I.nw] + L.y * k, Math.min(p[I.nw], chest - G.turn), Math.max(p[I.nw], chest + G.turn)) - p[I.nw]; out.p = L.p * k; return out;
+  }
   loco() {
     const p = this.target, R = this.rig, sp = this.vel.length(), m = R.gaiting ? clamp(sp / 2.4, 0, 1.4) : 0, ph = R.phase * Math.PI * 2, tm = this.g.time, run = clamp((sp - 2.5) / 2.5); p.set(G0); const sw = Math.sin(ph) * m;
     p[I.hy] += Math.cos(ph * 2 + .6) * .06 * m; p[I.hr] += sw * .09; p[I.hw] += sw * .13; p[I.cw] -= sw * .22; p[I.cr] -= sw * .06; p[I.rz] += sw * .42; p[I.lz] -= sw * .42; p[I.ry] += Math.abs(sw) * .12; p[I.ly] += Math.abs(sw) * .12; p[I.hp] += run * .22; p[I.jw] += run * .3;
-    p[I.nr] = Math.sin(tm * .7) * .1; p[I.nw] = clamp(wrap(this.toP() - R.yaw), -.7, .7);
+    p[I.nr] = Math.sin(tm * .7) * .1; /* watch() turns it to the knight */
     if (this.wounds.stage > 3) { const l = Math.max(0, Math.sin(ph)) * m; p[I.hy] -= .08 + l * .1; p[I.hr] += .07 + l * .13; p[I.cr] -= .1; } // limps on the bad leg
     if (this.phase >= 2) { p[I.jw] += .25; p[I.hp] += .06; }
   }
